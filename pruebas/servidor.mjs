@@ -9,7 +9,7 @@ const sesion = (u) => { const exp = 4102444800; const user = { id: u.id, aud: "a
   return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal: "aal1", exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
 const OPS = { eq: "=", gte: ">=", lte: "<=", lt: "<", gt: ">" };
 let cola = Promise.resolve();
-http.createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { cola = cola.then(() => atender(req, res, t)); }); }).listen(54321);
+http.createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { cola = cola.then(() => atender(req, res, t)); }); }).listen(Number(process.env.PUERTO ?? 54321));
 async function atender(req, res, texto) {
   const cab = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "*", "content-type": "application/json" };
   const fin = (c, o) => { res.writeHead(c, cab); res.end(c === 204 ? "" : JSON.stringify(o)); };
@@ -25,7 +25,8 @@ async function atender(req, res, texto) {
       return fin(204);
     }
     let sub = ""; try { sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub; } catch {}
-    await db.exec(`reset role;set role ${sub ? "authenticated" : "anon"};set test.uid='${sub}'`);
+    const servicio = req.headers.apikey === "clave-servicio";
+    await db.exec(`reset role;set role ${servicio ? "service_role" : sub ? "authenticated" : "anon"};set test.uid='${sub}'`);
     const [, , , a, f] = url.pathname.split("/");
     if (a === "rpc") {
       const ks = Object.keys(cuerpo ?? {});
@@ -52,7 +53,7 @@ async function atender(req, res, texto) {
     else if (req.method === "DELETE") sql = `delete from ${id(a)}${w}`;
     else {
       const filas = [cuerpo].flat(), ks = Object.keys(filas[0]); args.push(JSON.stringify(req.method === "POST" ? filas : filas[0])); const n = args.length;
-      if (req.method === "POST") { const oc = p.get("on_conflict"); sql = `insert into ${id(a)}(${ks.map(id)}) select ${ks.map(id)} from json_populate_recordset(null::${id(a)},$${n}::json)${oc ? ` on conflict(${oc}) do update set ${ks.map((k) => `${id(k)}=excluded.${id(k)}`)}` : ""}`; }
+      if (req.method === "POST") { const oc = p.get("on_conflict"), ignora = (req.headers.prefer ?? "").includes("ignore-duplicates"); sql = `insert into ${id(a)}(${ks.map(id)}) select ${ks.map(id)} from json_populate_recordset(null::${id(a)},$${n}::json)${oc && ignora ? ` on conflict(${oc}) do nothing` : oc ? ` on conflict(${oc}) do update set ${ks.map((k) => `${id(k)}=excluded.${id(k)}`)}` : ""}`; }
       else sql = `update ${id(a)} set ${ks.map((k) => `${id(k)}=(select ${id(k)} from json_populate_record(null::${id(a)},$${n}::json))`)}${w}`;
     }
     if (req.method !== "GET") { if (!quiere) { await db.query(sql, args); return fin(204); } sql += ` returning ${sel}`; }
