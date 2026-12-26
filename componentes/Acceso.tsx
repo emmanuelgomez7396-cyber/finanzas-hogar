@@ -1,0 +1,89 @@
+"use client";
+import { useState } from "react";
+import { pedir, supabase, traducir } from "@/lib/supabase";
+import { Campo, Formulario } from "./ui";
+
+const Marco = ({ titulo, texto, children }: { titulo: string; texto: string; children: React.ReactNode }) => (
+  <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-12">
+    <h1 className="text-3xl font-semibold tracking-tight text-home">{titulo}</h1>
+    <p className="mb-7 mt-2 text-muted">{texto}</p>
+    {children}
+  </main>
+);
+
+export function Entrar() {
+  const [nueva, setNueva] = useState(false);
+  const [correo, setCorreo] = useState("");
+  const [clave, setClave] = useState("");
+  const [aviso, setAviso] = useState("");
+  async function guardar() {
+    const datos = { email: correo.trim(), password: clave };
+    if (!nueva) {
+      const { error } = await supabase.auth.signInWithPassword(datos);
+      if (error) throw new Error(traducir(error.message));
+      return;
+    }
+    const { data, error } = await supabase.auth.signUp(datos);
+    if (error) throw new Error(traducir(error.message));
+    if (!data.session) { setNueva(false); setAviso("Te enviamos un correo. Ábrelo para confirmar tu cuenta y luego entra aquí."); }
+  }
+  return (
+    <Marco titulo="Finanzas del hogar" texto="Los gastos de los dos, las cuentas claras y cuánto queda hasta el próximo pago.">
+      {aviso && <p role="status" className="mb-4 rounded-xl bg-soft p-3 text-sm">{aviso}</p>}
+      <Formulario boton={nueva ? "Crear cuenta" : "Entrar"} alGuardar={guardar}
+        pie={<button type="button" className="min-h-11 w-full text-home" onClick={() => setNueva(!nueva)}>{nueva ? "Ya tengo cuenta" : "Crear mi cuenta"}</button>}>
+        <Campo etiqueta="Correo"><input className="campo" type="email" autoComplete="email" required value={correo} onChange={(e) => setCorreo(e.target.value)} /></Campo>
+        <Campo etiqueta="Contraseña" ayuda={nueva ? "Mínimo 12 caracteres. Usa una que no tengas en otra parte." : undefined}>
+          <input className="campo" type="password" autoComplete={nueva ? "new-password" : "current-password"} minLength={nueva ? 12 : undefined} required value={clave} onChange={(e) => setClave(e.target.value)} />
+        </Campo>
+      </Formulario>
+    </Marco>
+  );
+}
+
+export function SegundoPaso({ alPasar }: { alPasar: () => void }) {
+  const [codigo, setCodigo] = useState("");
+  async function guardar() {
+    const { data, error } = await supabase.auth.mfa.listFactors();
+    if (error) throw new Error(traducir(error.message));
+    const r = await supabase.auth.mfa.challengeAndVerify({ factorId: data.totp[0].id, code: codigo.trim() });
+    if (r.error) throw new Error(traducir(r.error.message));
+    alPasar();
+  }
+  return (
+    <Marco titulo="Verificación en dos pasos" texto="Escribe el código de 6 números de tu app de códigos.">
+      <Formulario boton="Verificar" alGuardar={guardar}
+        pie={<button type="button" className="min-h-11 w-full text-home" onClick={() => supabase.auth.signOut()}>Salir</button>}>
+        <Campo etiqueta="Código"><input className="campo money text-center !text-2xl" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Campo>
+      </Formulario>
+    </Marco>
+  );
+}
+
+const CATEGORIAS = ["Vivienda", "Mercado", "Transporte", "Comidas fuera", "Suscripciones", "Salud y gimnasio", "Familia y regalos", "Cuotas", "Otros"];
+
+export function Bienvenida({ alEntrar }: { alEntrar: () => void }) {
+  const [unirse, setUnirse] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [codigo, setCodigo] = useState("");
+  async function guardar() {
+    if (unirse) await pedir(supabase.rpc("unirse_a_hogar", { p_codigo: codigo, p_mi_nombre: nombre }));
+    else {
+      await pedir(supabase.rpc("crear_hogar", { p_hogar: "Nuestro hogar", p_mi_nombre: nombre }));
+      await pedir(supabase.from("categorias").insert(CATEGORIAS.map((n) => ({ nombre: n }))));
+    }
+    alEntrar();
+  }
+  return (
+    <Marco titulo={unirse ? "Unirme al hogar" : "Crear el hogar"} texto={unirse ? "Escribe el código que te compartieron. Sirve una sola vez, durante 24 horas." : "Créalo una vez. Después invitas a tu pareja con un código."}>
+      <Formulario boton={unirse ? "Unirme" : "Crear hogar"} alGuardar={guardar}
+        pie={<>
+          <button type="button" className="min-h-11 w-full text-home" onClick={() => setUnirse(!unirse)}>{unirse ? "Quiero crear un hogar nuevo" : "Tengo un código de invitación"}</button>
+          <button type="button" className="min-h-11 w-full text-muted" onClick={() => supabase.auth.signOut()}>Salir</button>
+        </>}>
+        <Campo etiqueta="Tu nombre"><input className="campo" autoComplete="given-name" required maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} /></Campo>
+        {unirse && <Campo etiqueta="Código"><input className="campo" autoCapitalize="none" autoCorrect="off" required value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Campo>}
+      </Formulario>
+    </Marco>
+  );
+}

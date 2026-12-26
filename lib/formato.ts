@@ -1,0 +1,43 @@
+const DIA = 86_400_000;
+
+export const cop = (n: number) =>
+  new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: n % 1 === 0 ? 0 : 2 })
+    .format(n).replace(/\s/g, "");
+
+/** Fecha de hoy en Colombia, como AAAA-MM-DD. */
+export const hoy = (ahora = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora);
+
+const utc = (f: string) => Date.parse(`${f}T00:00:00Z`);
+export const sumarDias = (f: string, d: number) => new Date(utc(f) + d * DIA).toISOString().slice(0, 10);
+export const diasEntre = (a: string, b: string) => Math.round((utc(b) - utc(a)) / DIA);
+export const fechaCorta = (f: string) =>
+  new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "short" }).format(utc(f)).replace(/ de /g, " ").replace(".", "");
+
+/** "12.900,50" → 12900.5. Devuelve null si no es un monto. */
+export function leerMonto(t: string): number | null {
+  const s = t.replace(/[^\d,]/g, "").replace(",", ".");
+  const n = Number(s);
+  return s && Number.isFinite(n) && n < 1e11 ? n : null;
+}
+/** Da formato mientras se escribe: "12900" → "12.900". */
+export function escribirMonto(t: string): string {
+  const [entero, ...resto] = t.replace(/[^\d,]/g, "").split(",");
+  const miles = entero.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+$)/g, ".");
+  return resto.length ? `${miles || "0"},${resto.join("").slice(0, 2)}` : miles;
+}
+export const montoATexto = (n: number) => escribirMonto(String(n).replace(".", ","));
+
+/** Una celda de CSV que Excel no puede confundir con una fórmula. */
+export function celda(v: unknown): string {
+  let s = String(v ?? "");
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Avance del periodo (0 a 1). Sin próximo pago conocido se calcula con 30 días. */
+export function ritmo(inicio: string, fin: string | null, dia: string) {
+  const total = fin ? diasEntre(inicio, fin) : 30;
+  const van = Math.min(Math.max(diasEntre(inicio, dia) + 1, 0), Math.max(total, 1));
+  return { total, van, parte: van / total };
+}

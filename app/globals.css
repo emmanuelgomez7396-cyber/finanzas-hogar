@@ -1,0 +1,49 @@
+@import "tailwindcss" source("../");
+@source not "../pruebas";
+@source not "../supabase";
+@source not "../node_modules";
+@source not "../README.md";
+@import "./tokens.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-card: var(--bg-card);
+  --color-line: var(--border-subtle);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-home: var(--brand-home);
+  --color-soft: var(--brand-home-soft);
+  --color-onhome: var(--on-brand);
+  --color-p1: var(--person-1);
+  --color-p2: var(--person-2);
+  --color-ok: var(--status-ok);
+  --color-warnfill: var(--status-warn-fill);
+  --color-warn: var(--status-warn-text);
+  --color-over: var(--status-over);
+}
+:root { --on-brand: #ffffff; color-scheme: light; }
+[data-theme="dark"] { --on-brand: #0e1113; --status-ok: #3ac196; color-scheme: dark; }
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+@layer base {
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.55; }
+}
+:focus-visible { outline: 2px solid var(--brand-home); outline-offset: 2px; }
+
+@layer components {
+  .campo { @apply w-full rounded-xl border border-line bg-card px-3.5 py-3 text-base text-ink; }
+  .btn { @apply flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 font-semibold; }
+  .btn-1 { @apply bg-home text-onhome; }
+  .btn-2 { @apply border border-line bg-card text-ink; }
+  .panel { @apply rounded-2xl border border-line bg-card; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

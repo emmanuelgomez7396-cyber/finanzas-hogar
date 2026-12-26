@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { crearBase, A, B, C } from "./base.mjs";
+const base = () => crearBase();
+const res = async (q, f) => { const r = (await q(`select * from resumen_del_periodo('${f}')`))[0]; return r && [+r.entro, +r.salio, +r.ahorrado, +r.queda]; };
+const claras = async (q, f) => (await q(`select * from cuentas_claras('${f}')`)).map((r) => +r.diferencia);
+
+test("privacidad: 'Solo mío' no se ve ni suma", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha) values('regalo',90000,'gasto','2027-01-05')`);
+  await como(B);
+  assert.equal((await q(`select 1 from movimientos`)).length, 0);
+  assert.deepEqual(await res(q, "2027-01-10"), [0, 0, 0, 800000]);
+});
+test("extraños: no ven nada; código de un uso; no entra un tercero", async () => {
+  const { q, como, codigo } = await base();
+  const nuevo = (await q(`select crear_invitacion() c`))[0].c;
+  await como(C);
+  for (const t of ["hogares", "miembros", "movimientos", "categorias", "periodos", "resumen_del_periodo('2027-01-10')"]) assert.equal((await q(`select 1 from ${t}`)).length, 0);
+  await assert.rejects(q(`select unirse_a_hogar('${codigo}','x')`), /inválido/);
+  await assert.rejects(q(`select unirse_a_hogar('${nuevo}','x')`), /2 integrantes/);
+});
+test("sin sesión: todo cerrado", async () => {
+  const { db, q } = await base();
+  await db.exec("set role anon");
+  for (const s of ["select * from movimientos", "select * from resumen_del_periodo('2027-01-01')", "select crear_hogar('a','b')", "select * from ingesta_alertas"]) await assert.rejects(q(s), /permission denied/);
+});
+test("edición compartida: el otro edita, pero no la vuelve privada, no la borra ni cambia el dueño", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('m',1000,'gasto','2027-01-05',false)`);
+  await como(B);
+  await db.exec(`update movimientos set monto=2000`);
+  const m = (await q(`select monto,actualizado_por from movimientos`))[0];
+  assert.deepEqual([+m.monto, m.actualizado_por], [2000, B]);
+  await assert.rejects(q(`update movimientos set es_privado=true`), /row-level/);
+  await assert.rejects(q(`update movimientos set user_id='${B}'`), /permission denied/);
+  await db.exec(`delete from movimientos`);
+  assert.equal((await q(`select 1 from movimientos`)).length, 1);
+});
+test("la transferencia no cambia Queda", async () => {
+  const { db, q } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('t',50000,'transferencia','2027-01-05',false)`);
+  assert.deepEqual(await res(q, "2027-01-10"), [0, 0, 0, 800000]);
+});
+test("periodos de pago a pago", async () => {
+  const { db, q } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('a',150000,'gasto','2027-01-25',false),('sueldo',4000000,'ingreso','2027-01-26',false),('b',100000,'gasto','2027-01-26',false)`);
+  assert.deepEqual(await res(q, "2027-01-25"), [0, 150000, 0, 650000]);
+  assert.deepEqual(await res(q, "2027-02-10"), [4000000, 100000, 0, 3900000]);
+  assert.equal(await res(q, "2026-12-01"), undefined);
+});
+test("reembolso resta del gasto sin inflar lo que entró; sin tope no hay porcentaje", async () => {
+  const { db, q, cat } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,categoria_id,es_reembolso) values('g',100000,'gasto','2027-01-05',false,'${cat}',false),('r',30000,'ingreso','2027-01-06',false,'${cat}',true)`);
+  assert.deepEqual(await res(q, "2027-01-10"), [0, 70000, 0, 730000]);
+  const p = (await q(`select * from presupuesto_del_periodo('2027-01-10')`))[0];
+  assert.deepEqual([+p.gastado, p.tope, p.porcentaje_uso], [70000, null, null]);
+});
+test("liquidar deja ambos en $0 sin mover Queda", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('a',300000,'gasto','2027-01-05',false)`);
+  await como(B);
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('b',100000,'gasto','2027-01-06',false)`);
+  assert.deepEqual(await claras(q, "2027-01-10"), [100000, -100000]);
+  const antes = await res(q, "2027-01-10");
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_liquidacion,contraparte_id) values('s',100000,'transferencia','2027-01-10',false,true,'${A}')`);
+  assert.deepEqual(await claras(q, "2027-01-10"), [0, 0]);
+  assert.deepEqual(await res(q, "2027-01-10"), antes);
+});
+test("el mismo correo no se duplica", async () => {
+  const { db, q, h } = await base();
+  await db.exec("reset role;set role service_role");
+  for (let i = 0; i < 2; i++) await db.exec(`insert into movimientos(hogar_id,user_id,descripcion,monto,tipo,fuente,ref_externa) values('${h}','${B}','x',1,'gasto','bbva','m1') on conflict(user_id,fuente,ref_externa) do nothing`);
+  assert.equal((await q(`select 1 from movimientos`)).length, 1);
+});
+test("reparto: rechaza lo que no suma 100", async () => {
+  const { q } = await base();
+  await assert.rejects(q(`select actualizar_porcentajes_hogar('[{"user_id":"${A}","porcentaje":60},{"user_id":"${B}","porcentaje":50}]')`), /sumar/);
+});
+// ---- Casos que la guía v2 no cubría ----
+test("reembolso mayor que el gasto del periodo: la plata sí debe contar", async () => {
+  const { db, q } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_reembolso) values('devuelven compra vieja',200000,'ingreso','2027-01-06',false,true)`);
+  assert.equal((await res(q, "2027-01-10"))[3], 1000000);
+});
+test("reparto con persona repetida o ajena: debe rechazarse", async () => {
+  const { q } = await base();
+  for (const otra of [A, C]) await assert.rejects(q(`select actualizar_porcentajes_hogar('[{"user_id":"${A}","porcentaje":70},{"user_id":"${otra}","porcentaje":30}]')`));
+  const s = (await q(`select sum(porcentaje) s from miembros`))[0].s;
+  assert.equal(+s, 100);
+});
+test("saldar un periodo ya cerrado: el viejo queda en $0 y el nuevo no se altera", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado) values('a',200000,'gasto','2027-01-05',false)`);
+  await como(B);
+  const extra = [",liquida_fecha", ",'2027-01-25'"];
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_liquidacion,contraparte_id${extra[0]}) values('s',100000,'transferencia','2027-01-27',false,true,'${A}'${extra[1]})`);
+  assert.deepEqual([await claras(q, "2027-01-25"), await claras(q, "2027-01-27")], [[0, 0], [0, 0]]);
+});
+
+test("Me pagaron: abre el periodo y registra el pago en un solo paso", async () => {
+  const { db, q } = await base();
+  await db.exec(`select me_pagaron(4400000,'2027-02-24',150000)`);
+  assert.deepEqual(await res(q, "2027-03-01"), [4400000, 0, 0, 4550000]);
+  await assert.rejects(q(`select me_pagaron(1,'2027-02-24')`), /Ya hay un periodo/);
+  await assert.rejects(q(`select me_pagaron(-5,'2027-03-24')`), /check/);
+  assert.equal((await q(`select 1 from periodos where inicio='2027-03-24'`)).length, 0);
+});
+test("dos pasos: con la verificación activa, la sola contraseña no abre nada", async () => {
+  const { db, q } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha) values('m',1000,'gasto','2027-01-05');reset role;insert into auth.mfa_factors(user_id,status) values('${A}','verified');set role authenticated`);
+  for (const t of ["movimientos", "hogares", "periodos"]) assert.equal((await q(`select 1 from ${t}`)).length, 0);
+  await db.exec(`delete from movimientos;set test.aal='aal2'`);
+  assert.equal((await q(`select 1 from movimientos`)).length, 1);
+});
+test("clave del correo: identifica a la persona, se anula al crear otra y nadie más la consulta", async () => {
+  const { db, q, como } = await base();
+  const k1 = (await q(`select crear_clave_ingesta(array['ANA EJEMPLO']) k`))[0].k;
+  const k2 = (await q(`select crear_clave_ingesta(array['ANA EJEMPLO']) k`))[0].k;
+  assert.match(k2, /^[0-9a-f]{64}$/);
+  await assert.rejects(q(`select * from persona_de_clave('${k2}')`), /permission denied/);
+  await assert.rejects(q(`select * from privado.claves_ingesta`), /permission denied/);
+  await como(B);
+  await q(`select crear_clave_ingesta(array['LUIS EJEMPLO'])`);
+  await db.exec("reset role;set role service_role");
+  assert.equal((await q(`select 1 from persona_de_clave('${k1}')`)).length, 0);
+  const p = (await q(`select * from persona_de_clave('${k2}')`))[0];
+  assert.deepEqual([p.user_id, p.nombres.sort()], [A, ["ANA EJEMPLO", "LUIS EJEMPLO"]]);
+});
+test("tarjeta por pagar baja con el pago, y el pago no cuenta como gasto", async () => {
+  const { db, q } = await base();
+  const t = (await q(`insert into cuentas(nombre,clase) values('Tarjeta','credito') returning id`))[0].id;
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,cuenta_id) values('c',620000,'gasto','2027-01-05',false,'${t}'),('pago',500000,'transferencia','2027-01-06',false,'${t}')`);
+  assert.equal(+(await q(`select tarjeta_por_pagar() v`))[0].v, 120000);
+  assert.deepEqual(await res(q, "2027-01-10"), [0, 620000, 0, 180000]);
+});

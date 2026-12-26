@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { celda, cop, escribirMonto, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
+
+test("montos: leer, escribir y mostrar", () => {
+  assert.equal(leerMonto("12.900,50"), 12900.5);
+  assert.equal(leerMonto(""), null);
+  assert.equal(escribirMonto("1234567"), "1.234.567");
+  assert.equal(escribirMonto("12.9001"), "129.001");
+  assert.equal(leerMonto(montoATexto(4417703.55)), 4417703.55);
+  assert.equal(cop(1400000), "$1.400.000");
+  assert.equal(cop(4417703.5), "$4.417.703,50");
+  assert.equal(cop(-100000), "-$100.000");
+});
+test("CSV: neutraliza fórmulas y respeta números", () => {
+  for (const c of ["=1+1", "+57", "-x", "@a", "\tx"]) assert.ok(celda(c).replace(/^"/, "").startsWith("'"));
+  assert.equal(celda(-5), "-5");
+  assert.equal(celda('a;"b"'), '"a;""b"""');
+});
+test("hoy usa la hora de Colombia", () => assert.equal(hoy(new Date("2027-01-01T03:00:00Z")), "2026-12-31"));
+test("ritmo del periodo", () => {
+  assert.deepEqual(ritmo("2027-01-01", "2027-01-26", "2027-01-05"), { total: 25, van: 5, parte: 0.2 });
+  assert.equal(ritmo("2027-01-01", "2027-01-26", "2027-03-01").parte, 1);
+  assert.equal(sumarDias("2027-03-01", -1), "2027-02-28");
+});

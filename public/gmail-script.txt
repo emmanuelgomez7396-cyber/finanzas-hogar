@@ -1,0 +1,90 @@
+const BUSQUEDA =
+  '{from:BBVA@bbvanet.com.co from:notificacionesBreB@bbva.com} newer_than:7d -label:FinanzasOK -label:FinanzasRevisar';
+
+const ASUNTOS = [
+  'compra exitosa',
+  'bbva móvil - pago de facturas',
+  'tu envío con llave fue exitoso',
+  'recibiste dinero en tu cuenta a través de bre-b.',
+];
+
+function obtenerEtiqueta_(nombre) {
+  return GmailApp.getUserLabelByName(nombre) || GmailApp.createLabel(nombre);
+}
+
+// Exige que Gmail confirme (DMARC) el mismo dominio de BBVA que aparece como remitente.
+function remitenteAutenticado_(mensaje) {
+  const de = (mensaje.getFrom().match(/<([^<>]+)>\s*$/) || [null, mensaje.getFrom()])[1].trim().toLowerCase();
+  if (!['bbva@bbvanet.com.co', 'notificacionesbreb@bbva.com'].includes(de)) return false;
+  const auth = (mensaje.getHeader('Authentication-Results') || '').toLowerCase();
+  const dmarc = auth.match(/;\s*dmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)/);
+  return /^\s*mx\.google\.com;/.test(auth) && !!dmarc && dmarc[1] === de.split('@')[1];
+}
+
+function enviarMovimientos() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const url = props.getProperty('URL_INGESTA');
+    const token = props.getProperty('INGESTA_TOKEN');
+    if (!url || !token) throw new Error('Falta configurar URL_INGESTA o INGESTA_TOKEN');
+
+    const etOk = obtenerEtiqueta_('FinanzasOK');
+    const etRev = obtenerEtiqueta_('FinanzasRevisar');
+    const mensajes = [];
+    const hilos = GmailApp.search(BUSQUEDA, 0, 50);
+
+    GmailApp.getMessagesForThreads(hilos).flat().forEach((m) => {
+      const asunto = m.getSubject().normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!ASUNTOS.includes(asunto)) return;
+
+      if (!remitenteAutenticado_(m)) {
+        m.getThread().addLabel(etRev);
+        return;
+      }
+
+      mensajes.push({
+        ref: m,
+        payload: {
+          id: m.getId(),
+          from: m.getFrom(),
+          subject: m.getSubject(),
+          body: m.getPlainBody(),
+        },
+      });
+    });
+
+    for (let i = 0; i < mensajes.length; i += 25) {
+      const lote = mensajes.slice(i, i + 25);
+      const r = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { 'x-ingesta-token': token },
+        payload: JSON.stringify({ correos: lote.map((x) => x.payload) }),
+        muteHttpExceptions: true,
+      });
+
+      const code = r.getResponseCode();
+      const text = r.getContentText();
+      if (code !== 200) throw new Error('Ingesta HTTP ' + code + ': ' + text.slice(0, 200));
+
+      const resp = JSON.parse(text);
+      const sinLeer = new Set(resp.sinLeer || []);
+      lote.forEach((x) => {
+        x.ref.getThread().addLabel(sinLeer.has(x.payload.id) ? etRev : etOk);
+      });
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Ejecútala una sola vez.
+function instalarActivador() {
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'enviarMovimientos')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('enviarMovimientos').timeBased().everyMinutes(5).create();
+}
