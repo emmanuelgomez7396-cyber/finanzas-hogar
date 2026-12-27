@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { fechaCorta, hoy, leerMonto, montoATexto } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
-import type { Deuda, Hogar, Meta, Periodo, Presupuesto } from "@/lib/tipos";
+import type { Deuda, Fijo, Hogar, Meta, Periodo, Presupuesto } from "@/lib/tipos";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
 import { useDatos } from "./useDatos";
 
@@ -15,17 +15,31 @@ export function Plan({ hogar, version, periodo, recargar }: { hogar: Hogar; vers
   const [cat, setCat] = useState<Partial<Presupuesto>>();
   const [meta, setMeta] = useState<Partial<Meta>>();
   const [deuda, setDeuda] = useState<Partial<Deuda>>();
+  const [fijo, setFijo] = useState<Partial<Fijo>>();
   const { datos, error } = useDatos(`${version}|${periodo?.inicio}`, async () => ({
     pres: periodo ? await pedir(supabase.rpc("presupuesto_del_periodo", { p_fecha: periodo.inicio })) as Presupuesto[] : hogar.categorias.map((c) => ({ categoria_id: c.id, nombre: c.nombre, tope: null, gastado: 0, disponible: null, porcentaje_uso: null })),
     avance: await pedir(supabase.rpc("avance_metas")) as { meta_id: string; ahorrado: number }[],
   }));
-  const listo = () => { setCat(undefined); setMeta(undefined); setDeuda(undefined); recargar(); };
+  const listo = () => { setCat(undefined); setMeta(undefined); setDeuda(undefined); setFijo(undefined); recargar(); };
   const total = (datos?.pres ?? []).reduce((s, p) => s + (p.tope ?? 0), 0);
+  const totalFijos = hogar.fijos.reduce((s, f) => s + f.monto, 0);
   const deudas = [...hogar.deudas].sort((a, b) => (b.tasa_ea ?? -1) - (a.tasa_ea ?? -1));
 
   return (
     <div className="space-y-8">
       {error && <p role="alert" className="text-over">{error}</p>}
+      <section>
+        <Titulo accion="Nuevo gasto fijo" alTocar={() => setFijo({})}>Gastos fijos del hogar</Titulo>
+        <p className="mb-2 text-sm text-muted">{hogar.fijos.length === 0 ? "Agrega lo que pagan entre los dos cada periodo: arriendo, servicios, internet." : <>Suman <Dinero v={totalFijos} className="font-semibold text-ink" /> por periodo.{hogar.miembros.length > 1 && <> {hogar.miembros.map((m, i) => <span key={m.user_id}>{i > 0 && "; "}{m.nombre}, <Dinero v={Math.round(totalFijos * m.porcentaje / 100)} className="font-semibold text-ink" /></span>)}.</>}</>}</p>
+        <ul className="divide-y divide-line">
+          {[...hogar.fijos].sort((a, b) => (a.dia_pago ?? 99) - (b.dia_pago ?? 99)).map((f) => (
+            <li key={f.id}><button onClick={() => setFijo(f)} className="flex min-h-13 w-full items-center justify-between gap-3 py-2 text-left">
+              <span><span className="block font-medium">{f.nombre}</span>{f.dia_pago && <span className="text-sm text-muted">Se paga el {f.dia_pago}</span>}</span>
+              <span className="flex items-center gap-3"><Dinero v={f.monto} className="font-semibold" /><Pencil size={15} className="text-muted" /></span>
+            </button></li>
+          ))}
+        </ul>
+      </section>
       <section>
         <Titulo accion="Nueva categoría" alTocar={() => setCat({})}>Topes por categoría</Titulo>
         <p className="mb-2 text-sm text-muted">{periodo ? <>Suman <Dinero v={total} className="font-semibold text-ink" />. Se repiten cada periodo hasta que los cambies.</> : "Crea el primer periodo en Inicio para poner topes."}</p>
@@ -68,6 +82,7 @@ export function Plan({ hogar, version, periodo, recargar }: { hogar: Hogar; vers
           ))}
         </ul>
       </section>
+      {fijo && <HojaFijo f={fijo} hogar={hogar} alCerrar={() => setFijo(undefined)} listo={listo} />}
       {cat && <HojaCategoria c={cat} periodo={periodo} alCerrar={() => setCat(undefined)} listo={listo} />}
       {meta && <HojaMeta m={meta} alCerrar={() => setMeta(undefined)} listo={listo} />}
       {deuda && <HojaDeuda d={deuda} alCerrar={() => setDeuda(undefined)} listo={listo} />}
@@ -98,6 +113,29 @@ function HojaCategoria({ c, periodo, alCerrar, listo }: Hj & { c: Partial<Presup
       }} pie={c.categoria_id && <Borrar alTocar={() => borrar("categorias", c.categoria_id!, c.nombre!, listo)} />}>
         <Campo etiqueta="Nombre"><input className="campo" required maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} /></Campo>
         {periodo && <Campo etiqueta="Tope por periodo" ayuda={`Vale desde el periodo que empieza el ${fechaCorta(periodo.inicio)}. Los anteriores no cambian.`}><Monto valor={tope} alCambiar={setTope} /></Campo>}
+      </Formulario>
+    </Hoja>
+  );
+}
+function HojaFijo({ f, hogar, alCerrar, listo }: Hj & { f: Partial<Fijo>; hogar: Hogar }) {
+  const [nombre, setNombre] = useState(f.nombre ?? "");
+  const [monto, setMonto] = useState(f.monto ? montoATexto(f.monto) : "");
+  const [dia, setDia] = useState(f.dia_pago ? String(f.dia_pago) : "");
+  const [categoria, setCategoria] = useState(f.categoria_id ?? "");
+  return (
+    <Hoja titulo={f.id ? "Editar gasto fijo" : "Nuevo gasto fijo"} alCerrar={alCerrar}>
+      <Formulario boton="Guardar gasto fijo" alGuardar={async () => {
+        const n = leerMonto(monto);
+        if (!n) throw new Error("Escribe cuánto pagan.");
+        const fila = { nombre: nombre.trim(), monto: n, dia_pago: num(dia), categoria_id: categoria || null };
+        await pedir(f.id ? supabase.from("gastos_fijos").update(fila).eq("id", f.id) : supabase.from("gastos_fijos").insert(fila)); listo();
+      }} pie={f.id && <Borrar alTocar={() => borrar("gastos_fijos", f.id!, f.nombre!, listo)} />}>
+        <Campo etiqueta="¿Qué pagan?"><input className="campo" required maxLength={60} placeholder="Arriendo" value={nombre} onChange={(e) => setNombre(e.target.value)} /></Campo>
+        <Campo etiqueta="¿Cuánto por periodo?" ayuda="Si cambia cada mes, pon un aproximado. Al pagarlo escribes el valor real."><Monto required valor={monto} alCambiar={setMonto} /></Campo>
+        <div className="grid grid-cols-2 gap-3">
+          <Campo etiqueta="Día de pago"><input className="campo" type="number" inputMode="numeric" min={1} max={31} placeholder="Opcional" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
+          <Campo etiqueta="Categoría"><select className="campo" value={categoria} onChange={(e) => setCategoria(e.target.value)}><option value="">Sin categoría</option>{hogar.categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></Campo>
+        </div>
       </Formulario>
     </Hoja>
   );

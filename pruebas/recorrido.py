@@ -33,7 +33,7 @@ with sync_playwright() as p:
     expect(a.get_by_text("Crea tu primer periodo")).to_be_visible()
     a.get_by_label("Empieza el").fill("2027-01-01"); a.get_by_label("Plata disponible").fill("800000"); a.get_by_role("button", name="Crear periodo").click()
     expect(a.get_by_text("Queda del hogar")).to_be_visible()
-    tab(a, "Hogar"); a.get_by_role("button", name="Invitar a mi pareja").click()
+    tab(a, "Ajustes"); a.get_by_role("button", name="Invitar a mi pareja").click()
     cod = a.locator(".select-all").inner_text()
     a.get_by_role("button", name="Agregar cuenta").click(); a.get_by_label("Nombre").fill("Tarjeta BBVA"); a.get_by_label("Clase").select_option("credito"); a.get_by_role("button", name="Guardar cuenta").click()
     expect(a.get_by_role("dialog")).to_have_count(0)
@@ -47,7 +47,7 @@ with sync_playwright() as p:
     nuevo(b, "150000", "Mercado"); nuevo(b, "10000", "Mercado", tipo="Ingreso", reemb=True)
     # Totales: 800.000 - (300+60+150-10=500) = 300.000. Cada uno debe 250.000: P1 pagó 360, P2 140.
     for g in (a, b):
-        tab(g, "Hogar"); tab(g, "Inicio"); expect(g.get_by_text("$300.000").first).to_be_visible(); expect(g.get_by_text("-$500.000")).to_be_visible()
+        tab(g, "Ajustes"); tab(g, "Inicio"); expect(g.get_by_text("$300.000").first).to_be_visible(); expect(g.get_by_text("-$500.000")).to_be_visible()
         expect(g.get_by_text("Le deben$110.000")).to_be_visible()
     expect(a.get_by_text("Tarjeta por pagar: $300.000")).to_be_visible()
     a.screenshot(path=f"{D}/1-inicio.png", full_page=True)
@@ -55,12 +55,21 @@ with sync_playwright() as p:
     b.get_by_text("Mercado de la semana").click(); expect(b.get_by_role("button", name="Borrar movimiento")).to_have_count(0); expect(b.get_by_role("button", name="Solo mío")).to_have_count(0); b.get_by_role("button", name="Cerrar").click()
     tab(b, "Inicio"); b.get_by_role("button", name="Ya le pagué a Persona 1").click(); b.get_by_role("button", name="Registrar pago").click()
     expect(b.get_by_text("A mano")).to_have_count(2); expect(b.get_by_text("$300.000").first).to_be_visible()
+    # Vistas: hogar, lo mío (con lo privado) y lo que compartió el otro
+    ver = lambda g, t: g.get_by_role("group", name="De quién").get_by_role("button", name=t).click()
+    expect(a.get_by_text("Gastos compartidos")).to_be_visible(); a.reload(); expect(a.get_by_text("Pagó Persona 1")).to_be_visible()
+    a.get_by_role("button", name=re.compile("^Mercado")).first.click(); a.screenshot(path=f"{D}/7-hogar.png", full_page=True)
+    ver(a, "Persona 1"); expect(a.get_by_text("$450.000").first).to_be_visible(); a.screenshot(path=f"{D}/8-yo.png", full_page=True)
+    ver(a, "Persona 2"); expect(a.get_by_text("Lo privado es suyo")).to_be_visible(); expect(a.get_by_text("$140.000").first).to_be_visible()
+    ver(b, "Persona 1"); expect(b.get_by_text("$360.000").first).to_be_visible(); expect(b.get_by_text("$450.000")).to_have_count(0); ver(b, "Hogar")
+    ver(a, "Persona 1"); tab(a, "Movimientos"); expect(a.get_by_text("Regalo sorpresa")).to_be_visible(); ver(a, "Hogar"); expect(a.get_by_text("Regalo sorpresa")).to_have_count(0); tab(a, "Inicio")
+    a.get_by_role("button", name="Periodo anterior").click(); expect(a.get_by_text("Antes del 1 ene")).to_be_visible(); expect(a.get_by_text("Aún no hay gastos compartidos")).to_be_visible(); a.get_by_role("button", name="Periodo siguiente").click()
     # Cobro del banco, repetido a mano: avisa duplicado
     b.evaluate("""async()=>{const s=JSON.parse(Object.entries(localStorage).find(([k])=>k.includes('auth-token'))[1]);const r=await fetch('http://localhost:54321/rest/v1/movimientos',{method:'POST',headers:{authorization:'Bearer '+s.access_token},body:JSON.stringify({descripcion:'TIENDA EJEMPLO',monto:150000,tipo:'gasto',fecha:'2027-01-11'})});if(!r.ok)throw 1}""")
-    tab(b, "Hogar"); tab(b, "Inicio"); b.get_by_role("button", name="1 por revisar").click(); expect(b.get_by_text("Posible duplicado")).to_be_visible(); b.screenshot(path=f"{D}/3-revisar.png")
+    tab(b, "Ajustes"); tab(b, "Inicio"); b.get_by_role("button", name="1 por revisar").click(); expect(b.get_by_text("Posible duplicado")).to_be_visible(); b.screenshot(path=f"{D}/3-revisar.png")
     b.get_by_role("button", name="Solo mío", exact=True).click(); expect(b.get_by_text("Todo está revisado")).to_be_visible()
     # Correo y exportación
-    tab(b, "Hogar"); b.get_by_role("button", name=re.compile("Correos de BBVA")).click(); b.get_by_label("Tu nombre como sale").fill("ANA EJEMPLO"); b.get_by_role("button", name="Crear mi clave").click(); b.get_by_role("button", name="Copiar código").click(); expect(b.get_by_text("Código copiado")).to_be_visible()
+    tab(b, "Ajustes"); b.get_by_role("button", name=re.compile("Correos de BBVA")).click(); b.get_by_label("Tu nombre como sale").fill("ANA EJEMPLO"); b.get_by_role("button", name="Crear mi clave").click(); b.get_by_role("button", name="Copiar código").click(); expect(b.get_by_text("Código copiado")).to_be_visible()
     g = b.evaluate("navigator.clipboard.readText()"); assert "function configurar" in g and "function enviarMovimientos" in g and re.search(r'INGESTA_TOKEN: "[0-9a-f]{64}"', g); open(f"{D}/guion.js", "w").write(g)
     b.get_by_role("button", name="Cerrar").click(); b.evaluate("navigator.canShare=undefined")
     with b.expect_download() as d: b.get_by_role("button", name=re.compile("Exportar")).click()
@@ -69,7 +78,19 @@ with sync_playwright() as p:
     a.context.clock.set_fixed_time("2027-01-26T15:00:00Z"); a.reload(); a.get_by_role("button", name="Me pagaron").click(); expect(a.get_by_text("de sobra")).to_be_visible()
     a.get_by_label("¿Cuánto te pagaron?").fill("4400000"); a.screenshot(path=f"{D}/4-pago.png"); a.get_by_role("button", name="Empezar periodo nuevo").click()
     expect(a.get_by_text("$4.400.000").first).to_be_visible(); a.get_by_role("button", name="Periodo anterior").click(); expect(a.get_by_text("Sobró")).to_be_visible(); expect(a.get_by_text("$300.000").first).to_be_visible()
+    a.get_by_role("button", name="Periodo siguiente").click()
+    # Gasto fijo: lo crea uno, lo paga el otro
+    a.get_by_role("button", name="Agregar gastos fijos").click()
+    for nom, v, d in (("Arriendo", "1200000", "28"), ("Internet", "90000", "")):
+        a.get_by_role("button", name="Nuevo gasto fijo").click(); a.get_by_label("¿Qué pagan?").fill(nom); a.get_by_label("¿Cuánto por periodo?").fill(v); a.get_by_label("Día de pago").fill(d); a.get_by_role("combobox", name="Categoría").select_option(label="Otros"); a.get_by_role("button", name="Guardar gasto fijo").click(); expect(a.get_by_role("dialog")).to_have_count(0)
+    expect(a.get_by_text("Suman $1.290.000")).to_be_visible(); expect(a.get_by_text("$645.000")).to_have_count(2); a.screenshot(path=f"{D}/9-plan.png", full_page=True)
+    b.context.clock.set_fixed_time("2027-01-27T15:00:00Z"); b.reload(); expect(b.get_by_text("Faltan por pagar $1.290.000")).to_be_visible()
+    b.get_by_role("button", name="Pagar Arriendo").click(); b.screenshot(path=f"{D}/10-pagar.png"); b.get_by_role("button", name="Guardar").click()
+    expect(b.get_by_text("Pagado por Persona 2")).to_be_visible(); expect(b.get_by_text("Faltan por pagar $90.000")).to_be_visible(); expect(b.get_by_text("quedarían $3.110.000")).to_be_visible()
+    # Un cobro del banco parecido se reconoce como gasto fijo
+    b.evaluate("""async()=>{const s=JSON.parse(Object.entries(localStorage).find(([k])=>k.includes('auth-token'))[1]);const r=await fetch('http://localhost:54321/rest/v1/movimientos',{method:'POST',headers:{authorization:'Bearer '+s.access_token},body:JSON.stringify({descripcion:'OPERADOR EJEMPLO',monto:88000,tipo:'gasto',fecha:'2027-01-27'})});if(!r.ok)throw 1}""")
+    b.reload(); b.get_by_role("button", name="1 por revisar").click(); b.get_by_role("button", name="Es el gasto fijo Internet").click(); expect(b.get_by_text("Todo está revisado")).to_be_visible(); tab(b, "Inicio"); expect(b.get_by_text("Todos están pagados")).to_be_visible(); b.screenshot(path=f"{D}/11-fijos.png", full_page=True)
     tab(a, "Plan"); a.get_by_role("button", name="Nueva deuda").click(); a.get_by_label("Nombre").fill("Crédito"); a.get_by_label("Saldo actual").fill("2000000"); a.get_by_label("Tasa anual").fill("24,5"); a.get_by_role("button", name="Guardar deuda").click(); expect(a.get_by_text("24,5 % EA")).to_be_visible()
     a.get_by_role("button", name="Nueva meta").click(); a.get_by_label("¿Para qué?").fill("Vacaciones"); a.get_by_label("¿Cuánto necesitan?").fill("1000000"); a.get_by_role("button", name="Guardar meta").click(); expect(a.get_by_text("Vacaciones")).to_be_visible()
-    nuevo(a, "250000", tipo="Ahorro"); a.get_by_role("button", name="Modo oscuro").click(); a.get_by_role("button", name="Ocultar montos").click(); tab(a, "Inicio"); expect(a.get_by_text("$ ••••••").first).to_be_visible(); a.get_by_role("button", name="Mostrar montos").click(); a.screenshot(path=f"{D}/5-oscuro.png", full_page=True); tab(a,"Hogar"); a.screenshot(path=f"{D}/6-hogar.png", full_page=True)
+    nuevo(a, "250000", tipo="Ahorro"); a.get_by_role("button", name="Modo oscuro").click(); a.get_by_role("button", name="Ocultar montos").click(); tab(a, "Inicio"); expect(a.get_by_text("$ ••••••").first).to_be_visible(); a.get_by_role("button", name="Mostrar montos").click(); a.screenshot(path=f"{D}/5-oscuro.png", full_page=True); tab(a,"Ajustes"); a.screenshot(path=f"{D}/6-hogar.png", full_page=True)
     print("ancho", a.evaluate("document.documentElement.scrollWidth")); print("errores", errores); print("RECORRIDO OK")

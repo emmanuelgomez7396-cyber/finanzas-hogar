@@ -3,25 +3,34 @@ import { useState } from "react";
 import { House, Lock } from "lucide-react";
 import { hoy, leerMonto, montoATexto } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
-import type { Hogar, Movimiento, Tipo } from "@/lib/tipos";
+import type { Fijo, Hogar, Movimiento, Tipo } from "@/lib/tipos";
 import { Campo, Formulario, Hoja, Interruptor, Monto } from "./ui";
 
 const TIPOS: [Tipo, string][] = [["gasto", "Gasto"], ["ingreso", "Ingreso"], ["ahorro", "Ahorro"], ["transferencia", "Traslado"]];
 
-export function FormMovimiento({ hogar, mov, alCerrar, alGuardar }: { hogar: Hogar; mov?: Movimiento; alCerrar: () => void; alGuardar: () => void }) {
+export function FormMovimiento({ hogar, mov, pagar, alCerrar, alGuardar }: { hogar: Hogar; mov?: Movimiento; pagar?: Fijo; alCerrar: () => void; alGuardar: () => void }) {
   const [tipo, setTipo] = useState<Tipo>(mov?.tipo ?? "gasto");
-  const [monto, setMonto] = useState(mov ? montoATexto(mov.monto) : "");
-  const [descripcion, setDescripcion] = useState(mov?.descripcion ?? "");
-  const [categoria, setCategoria] = useState(mov?.categoria_id ?? "");
+  const [monto, setMonto] = useState(mov || pagar ? montoATexto((mov ?? pagar)!.monto) : "");
+  const [descripcion, setDescripcion] = useState(mov?.descripcion ?? pagar?.nombre ?? "");
+  const [categoria, setCategoria] = useState(mov?.categoria_id ?? pagar?.categoria_id ?? "");
   const [cuenta, setCuenta] = useState(mov?.cuenta_id ?? "");
   const [meta, setMeta] = useState(mov?.meta_id ?? "");
   const [deuda, setDeuda] = useState(mov?.deuda_id ?? "");
+  const [fijo, setFijo] = useState(mov?.gasto_fijo_id ?? pagar?.id ?? "");
   const [fecha, setFecha] = useState(mov?.fecha ?? hoy());
   const [privado, setPrivado] = useState(mov?.es_privado ?? false);
   const [reembolso, setReembolso] = useState(mov?.es_reembolso ?? false);
   const mio = !mov || mov.user_id === hogar.yo;
   const conCategoria = tipo === "gasto" || (tipo === "ingreso" && reembolso);
 
+  function elegirFijo(id: string) {
+    setFijo(id);
+    const f = hogar.fijos.find((x) => x.id === id);
+    if (!f) return;
+    if (!monto) setMonto(montoATexto(f.monto));
+    if (!descripcion) setDescripcion(f.nombre);
+    if (!categoria) setCategoria(f.categoria_id ?? "");
+  }
   async function guardar() {
     const n = leerMonto(monto);
     if (!n) throw new Error("Escribe un monto mayor que cero.");
@@ -31,6 +40,7 @@ export function FormMovimiento({ hogar, mov, alCerrar, alGuardar }: { hogar: Hog
       descripcion: descripcion.trim() || (conCategoria && nombreCat) || TIPOS.find(([t]) => t === tipo)![1],
       categoria_id: (conCategoria && categoria) || null, cuenta_id: cuenta || null,
       meta_id: (tipo === "ahorro" && meta) || null, deuda_id: (tipo === "gasto" && deuda) || null,
+      gasto_fijo_id: (tipo === "gasto" && !privado && fijo) || null,
       es_reembolso: tipo === "ingreso" && reembolso,
     };
     if (mov) {
@@ -52,7 +62,7 @@ export function FormMovimiento({ hogar, mov, alCerrar, alGuardar }: { hogar: Hog
     </Hoja>
   );
   return (
-    <Hoja titulo={mov ? "Editar movimiento" : "Nuevo movimiento"} alCerrar={alCerrar}>
+    <Hoja titulo={mov ? "Editar movimiento" : pagar ? `Pagar ${pagar.nombre}` : "Nuevo movimiento"} alCerrar={alCerrar}>
       <Formulario boton={mov && !mov.revisado ? "Confirmar" : "Guardar"} alGuardar={guardar}
         pie={mov && mio && <button type="button" className="min-h-11 w-full font-medium text-over" onClick={borrar}>Borrar movimiento</button>}>
         <div role="group" aria-label="Tipo" className="grid grid-cols-4 rounded-xl border border-line bg-card p-1">
@@ -60,7 +70,7 @@ export function FormMovimiento({ hogar, mov, alCerrar, alGuardar }: { hogar: Hog
         </div>
         {tipo === "transferencia" && <p className="text-sm text-muted">Plata entre cuentas propias, entre ustedes dos o para pagar la tarjeta. No cuenta como gasto.</p>}
         <div>
-          <Monto grande autoFocus={!mov} required aria-label="Monto" valor={monto} alCambiar={setMonto} />
+          <Monto grande autoFocus={!mov && !pagar} required aria-label="Monto" valor={monto} alCambiar={setMonto} />
           <div className="mt-2 grid grid-cols-3 gap-2">
             {[10, 20, 50].map((k) => <button key={k} type="button" className="min-h-11 rounded-xl border border-line bg-card text-sm font-medium" onClick={() => setMonto(montoATexto((leerMonto(monto) ?? 0) + k * 1000))}>+${k}.000</button>)}
           </div>
@@ -79,6 +89,7 @@ export function FormMovimiento({ hogar, mov, alCerrar, alGuardar }: { hogar: Hog
         </div>
         {tipo === "ahorro" && hogar.metas.length > 0 && <Campo etiqueta="Meta"><select className="campo" value={meta} onChange={(e) => setMeta(e.target.value)}><option value="">Sin meta</option>{hogar.metas.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Campo>}
         {tipo === "gasto" && hogar.deudas.length > 0 && <Campo etiqueta="¿Es el pago de una deuda?"><select className="campo" value={deuda} onChange={(e) => setDeuda(e.target.value)}><option value="">No</option>{hogar.deudas.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></Campo>}
+        {tipo === "gasto" && !privado && hogar.fijos.length > 0 && <Campo etiqueta="¿Es un gasto fijo?"><select className="campo" value={fijo} onChange={(e) => elegirFijo(e.target.value)}><option value="">No</option>{hogar.fijos.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}</select></Campo>}
         {mio ? (
           <div role="group" aria-label="Quién lo ve" className="grid grid-cols-2 gap-2">
             {([[false, "Del hogar", House], [true, "Solo mío", Lock]] as const).map(([v, n, Icono]) => (

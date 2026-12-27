@@ -140,3 +140,28 @@ test("con dos cuentas confirmadas se cierra el registro", async () => {
   await db.exec("reset role;update auth.users set email_confirmed_at=now() where id in (select id from auth.users limit 2)");
   await assert.rejects(q("insert into auth.users(id) values(gen_random_uuid())"), /REGISTRO_CERRADO/);
 });
+test("gastos fijos: pendientes, pagados y solo como gasto compartido", async () => {
+  const { db, q, como } = await base();
+  const id = (await q(`insert into gastos_fijos(nombre,monto,dia_pago) values('Arriendo',1200000,5) returning id`))[0].id;
+  const estado = async (f) => (await q(`select pagado,pagado_por from fijos_del_periodo('${f}')`))[0];
+  assert.equal(+(await estado("2027-01-10")).pagado, 0);
+  await como(B);
+  await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('a',1,'gasto','2027-01-05',true,'${id}')`), /fijo_es_gasto/);
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('Arriendo',1200000,'gasto','2027-01-05',false,'${id}')`);
+  assert.deepEqual([+(await estado("2027-01-10")).pagado, (await estado("2027-01-10")).pagado_por, +(await estado("2027-01-27")).pagado], [1200000, B, 0]);
+  await como(C);
+  assert.equal((await q("select 1 from gastos_fijos")).length, 0);
+  await como(A);
+  await db.exec(`delete from gastos_fijos`);
+  assert.equal((await q("select 1 from movimientos")).length, 1);
+});
+test("gráficas: cada quien ve lo suyo y lo compartido, con reembolsos restados", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_reembolso) values('a',100,'gasto','2027-01-05',false,false),('p',50,'gasto','2027-01-05',true,false),('r',30,'ingreso','2027-01-05',false,true),('t',999,'transferencia','2027-01-05',false,false)`);
+  const suma = async () => (await q(`select gastos_agrupados('2027-01-01','2027-01-26') j`))[0].j.map((x) => [x.privado, +x.neto]).sort();
+  assert.deepEqual(await suma(), [[false, 70], [true, 50]]);
+  await como(B);
+  assert.deepEqual(await suma(), [[false, 70]]);
+  await db.exec("set role anon");
+  await assert.rejects(q("select gastos_agrupados(null,null)"), /permission denied/);
+});

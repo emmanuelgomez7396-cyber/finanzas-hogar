@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Sun, Users } from "lucide-react";
+import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
 import { hoy } from "@/lib/formato";
 import { configurado, pedir, supabase } from "@/lib/supabase";
-import type { Hogar } from "@/lib/tipos";
+import type { Hogar, Quien } from "@/lib/tipos";
 import { Bienvenida, Entrar, SegundoPaso } from "./Acceso";
 import { FormMovimiento } from "./FormMovimiento";
 import { HogarTab } from "./HogarTab";
@@ -45,12 +45,13 @@ async function cargarHogar(yo: string): Promise<Hogar | null> {
   const [h] = await pedir(supabase.from("hogares").select("id,nombre"));
   if (!h) return null;
   const t = (tabla: string, orden: string, asc = true) => pedir(supabase.from(tabla).select("*").order(orden, { ascending: asc }));
-  const [miembros, categorias, cuentas, periodos, metas, deudas] = await Promise.all([t("miembros", "nombre"), t("categorias", "nombre"), t("cuentas", "nombre"), t("periodos", "inicio", false), t("metas", "nombre"), t("deudas", "nombre")]);
-  return { id: h.id, nombre: h.nombre, yo, miembros, categorias, cuentas, periodos, metas, deudas } as Hogar;
+  const [miembros, categorias, cuentas, periodos, metas, deudas, fijos] = await Promise.all([t("miembros", "nombre"), t("categorias", "nombre"), t("cuentas", "nombre"), t("periodos", "inicio", false), t("metas", "nombre"), t("deudas", "nombre"), t("gastos_fijos", "nombre")]);
+  return { id: h.id, nombre: h.nombre, yo, miembros, categorias, cuentas, periodos, metas, deudas, fijos } as Hogar;
 }
 
-type Vista = "inicio" | "movimientos" | "plan" | "hogar";
-const NAV: [Vista, string, typeof House][] = [["inicio", "Inicio", House], ["movimientos", "Movimientos", List], ["plan", "Plan", ChartNoAxesColumn], ["hogar", "Hogar", Users]];
+type Vista = "inicio" | "movimientos" | "plan" | "ajustes";
+const NAV: [Vista, string, typeof House][] = [["inicio", "Inicio", House], ["movimientos", "Movimientos", List], ["plan", "Plan", ChartNoAxesColumn], ["ajustes", "Ajustes", Settings]];
+const ANTES = "antes";
 const recordar = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
 function Casa({ yo }: { yo: string }) {
@@ -61,6 +62,7 @@ function Casa({ yo }: { yo: string }) {
   const [revisar, setRevisar] = useState(false);
   const [nuevo, setNuevo] = useState(false);
   const [visto, setVisto] = useState<string>();
+  const [quien, setQuien] = useState<Quien>(() => { try { return localStorage.getItem("quien") ?? "hogar"; } catch { return "hogar"; } });
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem("oculto") === "1"; } catch { return false; } });
   const [oscuro, setOscuro] = useState(() => document.documentElement.dataset.theme === "dark");
   useEffect(() => {
@@ -74,15 +76,17 @@ function Casa({ yo }: { yo: string }) {
   if (hogar === undefined) return <Centro>Cargando…</Centro>;
   if (hogar === null) return <Bienvenida alEntrar={recargar} />;
 
-  // Del más nuevo al más viejo. Por defecto, el que contiene hoy; si no hay, el primero que viene.
+  // Del más nuevo al más viejo. Por defecto, el que contiene hoy; si no ha empezado ninguno, lo de antes de empezar.
   const ps = hogar.periodos;
   const actual = ps.findIndex((p) => p.inicio <= hoy());
   const elegido = ps.findIndex((p) => p.inicio === visto);
-  const i = elegido >= 0 ? elegido : actual >= 0 ? actual : ps.length - 1;
-  const periodo = ps[i];
+  const i = visto === ANTES ? ps.length : elegido >= 0 ? elegido : actual >= 0 ? actual : ps.length;
+  const antes = ps.length > 0 && i === ps.length; // Movimientos anteriores al primer periodo.
+  const periodo = ps[i] ?? ps.at(-1);
+  const de = hogar.miembros.some((m) => m.user_id === quien) ? quien : "hogar";
   const fin = i > 0 ? ps[i - 1].inicio : null;
   const ir = (v: Vista) => { setVista(v); if (v === "movimientos") setRevisar(false); scrollTo(0, 0); };
-  const mover = (d: number) => (ps[i + d] ? () => setVisto(ps[i + d].inicio) : undefined);
+  const mover = (d: number) => (i + d >= 0 && i + d <= ps.length ? () => setVisto(ps[i + d]?.inicio ?? ANTES) : undefined);
 
   return (
     <Oculto value={oculto}>
@@ -95,11 +99,18 @@ function Casa({ yo }: { yo: string }) {
           </div>
         </header>
         {error && <p role="alert" className="mb-3 text-sm text-over">{error}</p>}
+        {((vista === "inicio" && periodo) || (vista === "movimientos" && !revisar)) && (
+          <div role="group" aria-label="De quién" className="mb-4 grid auto-cols-fr grid-flow-col rounded-xl border border-line bg-card p-1">
+            {[{ user_id: "hogar", nombre: "Hogar" }, ...hogar.miembros].map((m) => (
+              <button key={m.user_id} aria-pressed={de === m.user_id} onClick={() => { setQuien(m.user_id); recordar("quien", m.user_id); }} className={`min-h-10 min-w-0 truncate rounded-lg px-2 text-sm font-medium ${de === m.user_id ? "bg-home text-onhome" : "text-muted"}`}>{m.nombre}</button>
+            ))}
+          </div>
+        )}
         <main>
-          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, recargar }} anterior={mover(1)} siguiente={mover(-1)} irARevisar={() => { setRevisar(true); setVista("movimientos"); scrollTo(0, 0); }} /> : <PrimerPeriodo alGuardar={recargar} />)}
-          {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, recargar, revisar, setRevisar }} />}
+          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} irAPlan={() => ir("plan")} anterior={mover(1)} siguiente={mover(-1)} irARevisar={() => { setRevisar(true); setVista("movimientos"); scrollTo(0, 0); }} /> : <PrimerPeriodo alGuardar={recargar} />)}
+          {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, revisar, setRevisar }} quien={de} />}
           {vista === "plan" && <Plan {...{ hogar, version, periodo, recargar }} />}
-          {vista === "hogar" && <HogarTab {...{ hogar, version, recargar }} />}
+          {vista === "ajustes" && <HogarTab {...{ hogar, version, recargar }} />}
         </main>
       </div>
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
