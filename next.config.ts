@@ -1,12 +1,24 @@
 import type { NextConfig } from "next";
 
+// La página solo puede hablar con ella misma y con su base de datos.
+const datos = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  `connect-src 'self' ${datos}`.trim(),
+  "frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'", "form-action 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Procesa los estilos de Tailwind.
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
   headers: async () => [{
     source: "/:path*",
     headers: [
-      { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+      { key: "Content-Security-Policy", value: CSP },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
