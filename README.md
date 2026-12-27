@@ -2,29 +2,15 @@
 
 App de gastos y finanzas para dos personas. Next.js y Supabase, basada en la guía v2.
 
-## Qué cambió frente a la guía
+## Dónde vive
 
-Corregido en `20261226000100_correcciones.sql`, `parser.ts` y el script de Gmail:
+Comparte el proyecto de Supabase con otra app, en esquemas propios: `finanzas` y `finanzas_privado`. No toca el esquema `public`.
 
-1. Un reembolso mayor que los gastos del periodo sí suma en "Queda".
-2. El reparto exige nombrar a cada persona una sola vez, para que siempre sume 100 %.
-3. Una liquidación puede saldar un periodo ya cerrado (`liquida_fecha`).
-4. y 5. El correo solo entra si Gmail confirma (DMARC) el dominio exacto de BBVA del remitente.
+- `supabase/migrations/20261226100000_finanzas.sql`: toda la base de datos, con las 5 correcciones a la guía v2.
+- `supabase/functions/finanzas-ingesta/`: recibe los correos. Se publica con `verify_jwt = false` porque valida su propia clave.
+- `.env.production`: dirección del proyecto y clave publicable. Las dos son públicas; los permisos los decide la base de datos.
 
-Agregado en `20261226000200_automatizacion.sql`:
-
-- `me_pagaron` abre el periodo y registra el ingreso en un solo paso.
-- La base de datos exige el segundo paso a quien lo tenga activo.
-- Cada persona crea la clave de su correo desde la app. Reemplaza el secreto `INGESTA_PERSONAS`: en la base solo queda la huella.
-
-La app habla directo con Supabase con la clave publicable; los permisos los decide la base de datos.
-
-## Conectar
-
-1. Aplicar en orden los tres archivos de `supabase/migrations/` en un proyecto nuevo.
-2. Publicar la función `ingesta` con `verify_jwt = false` (valida su propia clave).
-3. Copiar `.env.example` como `.env.local` y completarlo con la URL y la clave publicable.
-4. Cuando los dos tengan cuenta, desactivar los registros nuevos en Supabase Auth.
+El esquema `finanzas` debe estar en "Exposed schemas" de la Data API.
 
 ## Usar y probar
 

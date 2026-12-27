@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leerCorreo } from "../supabase/functions/ingesta/parser.ts";
+import { leerCorreo } from "../supabase/functions/finanzas-ingesta/parser.ts";
 
 const banco = "BBVA <BBVA@bbvanet.com.co>";
 const breb = "notificacionesBreB@bbva.com";

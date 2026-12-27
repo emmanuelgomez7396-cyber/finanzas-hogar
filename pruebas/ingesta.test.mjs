@@ -37,7 +37,7 @@ async function gmail(clave, correos) {
     }
   }
 }
-const persona = async (email) => { const s = createClient(API, "publica", { auth: { persistSession: false } }); const { error } = await s.auth.signUp({ email, password: "x" }); assert.ifError(error); return s; };
+const persona = async (email) => { const s = createClient(API, "publica", { auth: { persistSession: false }, db: { schema: "finanzas" } }); const { error } = await s.auth.signUp({ email, password: "x" }); assert.ifError(error); return s; };
 const ok = async (p) => { const { data, error } = await p; assert.ifError(error); return data; };
 
 before(async () => {
@@ -45,7 +45,7 @@ before(async () => {
   for (let i = 0; i < 80; i++) { try { await fetch(API + "/rest/v1/hogares"); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
   const env = { SUPABASE_URL: API, SUPABASE_SERVICE_ROLE_KEY: "clave-servicio" };
   globalThis.Deno = { env: { get: (k) => env[k] }, serve: (f) => { manejar = f; } };
-  await import("../supabase/functions/ingesta/index.ts");
+  await import("../supabase/functions/finanzas-ingesta/index.ts");
 });
 after(() => servidor.kill());
 

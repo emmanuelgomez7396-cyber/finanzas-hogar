@@ -11,8 +11,10 @@ create table auth.mfa_factors(id uuid primary key default gen_random_uuid(),user
 grant usage on schema auth to authenticated,service_role,anon;grant usage on schema public to anon,authenticated,service_role;
 alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
 alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
+  // Otra app en el mismo proyecto: no debe cambiar.
+  await db.exec(`create table public.users(id int);insert into public.users values(1);alter table public.users enable row level security;grant select on public.users to anon,authenticated;create function public.is_allowlisted_user() returns boolean language sql as 'select false'`);
   const dir = "supabase/migrations/";
-  for (const f of fs.readdirSync(dir).sort()) await db.exec(fs.readFileSync(dir + f, "utf8"));
+  for (const f of fs.readdirSync(dir).sort()) await db.exec("begin;" + fs.readFileSync(dir + f, "utf8") + ";commit; set search_path = finanzas");
   if (vacia) return db;
   await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}')`);
   const q = async (s) => (await db.query(s)).rows;

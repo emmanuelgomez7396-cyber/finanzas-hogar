@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-const { leerCorreo } = await import("../supabase/functions/ingesta/parser.ts");
+const { leerCorreo } = await import("../supabase/functions/finanzas-ingesta/parser.ts");
 
 const cuerpo = "Fecha de la operación: 2026-12-26 Establecimiento: Tienda Valor: $12,900.00 Hora: 15:52";
 const correr = (mensajes, sinLeer = []) => {

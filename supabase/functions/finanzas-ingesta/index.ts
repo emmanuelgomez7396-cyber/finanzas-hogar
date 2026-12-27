@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   // La clave la crea cada persona en la app; en la base de datos solo está su huella.
   const clave = req.headers.get("x-ingesta-token") ?? "";
   if (!/^[0-9a-f]{64}$/.test(clave)) return new Response("No autorizado", { status: 401 });
-  const supabase = createClient(env("SUPABASE_URL"), obtenerLlaveAdmin());
+  const supabase = createClient(env("SUPABASE_URL"), obtenerLlaveAdmin(), { db: { schema: "finanzas" } });
   const hallada = await supabase.rpc("persona_de_clave", { p_clave: clave });
   if (hallada.error) {
     console.error("No se pudo validar la clave:", hallada.error.code, hallada.error.message);
