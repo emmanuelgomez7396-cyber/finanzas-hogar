@@ -5,7 +5,7 @@ const clave = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 
 export const configurado = Boolean(url && clave);
 // La clave publicable puede ir en el navegador: los permisos los decide la base de datos.
-export const supabase = createClient(url || "http://sin-configurar.localhost", clave || "sin-configurar", { db: { schema: "finanzas" } });
+export const supabase = createClient(url || "http://sin-configurar.localhost", clave || "sin-configurar");
 export const URL_INGESTA = `${url}/functions/v1/finanzas-ingesta`;
 
 /** Devuelve los datos o lanza el error con un mensaje que se le pueda mostrar a la persona. */
@@ -20,7 +20,7 @@ export function traducir(m: string): string {
   if (/invalid login/i.test(m)) return "El correo o la contraseña no coinciden.";
   if (/already registered/i.test(m)) return "Ese correo ya tiene cuenta. Entra con tu contraseña.";
   if (/signups? not allowed|signup.*disabled/i.test(m)) return "Los registros están cerrados.";
-  if (/database error saving new user|not_allowlisted/i.test(m)) return "Ese correo no está autorizado para usar la app.";
+  if (/database error saving new user|registro_cerrado/i.test(m)) return "Los registros están cerrados.";
   if (/email not confirmed/i.test(m)) return "Confirma tu correo con el enlace que te enviamos y vuelve a entrar.";
   if (/password should/i.test(m)) return "Usa una contraseña más larga.";
   if (/invalid.*(totp|code)/i.test(m)) return "El código no es correcto. Escribe el que ves ahora en tu app.";

@@ -37,7 +37,7 @@ async function gmail(clave, correos) {
     }
   }
 }
-const persona = async (email) => { const s = createClient(API, "publica", { auth: { persistSession: false }, db: { schema: "finanzas" } }); const { error } = await s.auth.signUp({ email, password: "x" }); assert.ifError(error); return s; };
+const persona = async (email) => { const s = createClient(API, "publica", { auth: { persistSession: false } }); const { error } = await s.auth.signUp({ email, password: "x" }); assert.ifError(error); return s; };
 const ok = async (p) => { const { data, error } = await p; assert.ifError(error); return data; };
 
 before(async () => {

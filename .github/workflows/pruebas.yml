@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -20,3 +21,22 @@ jobs:
       - run: npx eslint .
       - run: npm test
       - run: npm run build
+  publicar:
+    # Publica en Vercel solo si pasan las pruebas y existe el secreto VERCEL_TOKEN.
+    needs: pruebas
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publicar
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::notice::Falta el secreto VERCEL_TOKEN"; exit 0; fi
+          npx --yes vercel@latest whoami --token "$VERCEL_TOKEN"
+          npx --yes vercel@latest link --yes --project finanzas-hogar --token "$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

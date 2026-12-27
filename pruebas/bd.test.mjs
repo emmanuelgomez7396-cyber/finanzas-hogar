@@ -23,7 +23,7 @@ test("extraños: no ven nada; código de un uso; no entra un tercero", async () 
 test("sin sesión: todo cerrado", async () => {
   const { db, q } = await base();
   await db.exec("set role anon");
-  for (const s of ["select * from finanzas.movimientos", "select * from resumen_del_periodo('2027-01-01')", "select crear_hogar('a','b')", "select * from ingesta_alertas"]) await assert.rejects(q(s), /permission denied|does not exist/);
+  for (const s of ["select * from movimientos", "select * from resumen_del_periodo('2027-01-01')", "select crear_hogar('a','b')", "select * from ingesta_alertas"]) await assert.rejects(q(s), /permission denied/);
 });
 test("edición compartida: el otro edita, pero no la vuelve privada, no la borra ni cambia el dueño", async () => {
   const { db, q, como } = await base();
@@ -119,7 +119,7 @@ test("clave del correo: identifica a la persona, se anula al crear otra y nadie 
   const k2 = (await q(`select crear_clave_ingesta(array['ANA EJEMPLO']) k`))[0].k;
   assert.match(k2, /^[0-9a-f]{64}$/);
   await assert.rejects(q(`select * from persona_de_clave('${k2}')`), /permission denied/);
-  await assert.rejects(q(`select * from finanzas_privado.claves_ingesta`), /permission denied/);
+  await assert.rejects(q(`select * from privado.claves_ingesta`), /permission denied/);
   await como(B);
   await q(`select crear_clave_ingesta(array['LUIS EJEMPLO'])`);
   await db.exec("reset role;set role service_role");
@@ -135,8 +135,8 @@ test("tarjeta por pagar baja con el pago, y el pago no cuenta como gasto", async
   assert.deepEqual(await res(q, "2027-01-10"), [0, 620000, 0, 180000]);
 });
 
-test("la otra app del proyecto conserva sus tablas, permisos y funciones", async () => {
-  const { q } = await base();
-  const r = (await q(`select has_table_privilege('anon','public.users','select') a, has_table_privilege('authenticated','public.users','select') b, has_function_privilege('anon','public.is_allowlisted_user()','execute') c, has_schema_privilege('anon','finanzas','usage') d, (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r') n`))[0];
-  assert.deepEqual(r, { a: true, b: true, c: true, d: false, n: 1 });
+test("con dos cuentas confirmadas se cierra el registro", async () => {
+  const { db, q } = await base();
+  await db.exec("reset role;update auth.users set email_confirmed_at=now() where id in (select id from auth.users limit 2)");
+  await assert.rejects(q("insert into auth.users(id) values(gen_random_uuid())"), /REGISTRO_CERRADO/);
 });

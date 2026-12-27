@@ -4,12 +4,11 @@ App de gastos y finanzas para dos personas. Next.js y Supabase, basada en la gu�
 
 ## Base de datos
 
-Sin conectar. Necesita un proyecto de Supabase:
+Proyecto de Supabase propio, sin otras apps.
 
-1. Aplicar `supabase/migrations/20261226100000_finanzas.sql`. Usa esquemas propios (`finanzas` y `finanzas_privado`) y no toca `public`.
-2. Publicar `supabase/functions/finanzas-ingesta/` con `verify_jwt = false`, porque valida su propia clave.
-3. Agregar `finanzas` en "Exposed schemas" de la Data API.
-4. Completar las dos variables de `.env.example` con la dirección y la clave publicable.
+- `supabase/migrations/`: toda la base de datos, con las 5 correcciones a la guía v2.
+- `supabase/functions/finanzas-ingesta/`: recibe los correos. Se publica con `verify_jwt = false` porque valida su propia clave.
+- `.env.production`: dirección del proyecto y clave publicable. Las dos son públicas; los permisos los decide la base de datos.
 
 ## Usar y probar
 

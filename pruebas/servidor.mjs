@@ -31,7 +31,7 @@ async function atender(req, res, texto) {
     if (a === "rpc") {
       const ks = Object.keys(cuerpo ?? {});
       const vals = ks.map((k) => cuerpo[k]);
-      const set = (await db.query(`select bool_or(proretset) s from pg_proc where proname=$1 and pronamespace='finanzas'::regnamespace`, [f])).rows[0].s;
+      const set = (await db.query(`select bool_or(proretset) s from pg_proc where proname=$1`, [f])).rows[0].s;
       const llamada = `${id(f)}(${ks.map((k, i) => `${k} => $${i + 1}`).join(",")})`;
       if (!set) { // Las que devuelven void no se pueden pasar por to_json.
         const r = await db.query(f === "me_pagaron" ? `select ${llamada}::text j` : `select to_json(${llamada}) j`, vals); return fin(200, r.rows[0].j); }
