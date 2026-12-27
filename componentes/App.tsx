@@ -83,7 +83,7 @@ function Casa({ yo }: { yo: string }) {
   const i = visto === ANTES ? ps.length : elegido >= 0 ? elegido : actual >= 0 ? actual : ps.length;
   const antes = ps.length > 0 && i === ps.length; // Movimientos anteriores al primer periodo.
   const periodo = ps[i] ?? ps.at(-1);
-  const de = hogar.miembros.some((m) => m.user_id === quien) ? quien : "hogar";
+  const de = quien === yo ? yo : "hogar"; // Cada quien ve lo suyo y lo del hogar.
   const fin = i > 0 ? ps[i - 1].inicio : null;
   const ir = (v: Vista) => { setVista(v); if (v === "movimientos") setRevisar(false); scrollTo(0, 0); };
   const mover = (d: number) => (i + d >= 0 && i + d <= ps.length ? () => setVisto(ps[i + d]?.inicio ?? ANTES) : undefined);
@@ -100,8 +100,8 @@ function Casa({ yo }: { yo: string }) {
         </header>
         {error && <p role="alert" className="mb-3 text-sm text-over">{error}</p>}
         {((vista === "inicio" && periodo) || (vista === "movimientos" && !revisar)) && (
-          <div role="group" aria-label="De quién" className="mb-4 grid auto-cols-fr grid-flow-col rounded-xl border border-line bg-card p-1">
-            {[{ user_id: "hogar", nombre: "Hogar" }, ...hogar.miembros].map((m) => (
+          <div role="group" aria-label="Vista" className="mb-4 grid auto-cols-fr grid-flow-col rounded-xl border border-line bg-card p-1">
+            {[{ user_id: yo, nombre: "Mis gastos" }, { user_id: "hogar", nombre: "Hogar" }].map((m) => (
               <button key={m.user_id} aria-pressed={de === m.user_id} onClick={() => { setQuien(m.user_id); recordar("quien", m.user_id); }} className={`min-h-10 min-w-0 truncate rounded-lg px-2 text-sm font-medium ${de === m.user_id ? "bg-home text-onhome" : "text-muted"}`}>{m.nombre}</button>
             ))}
           </div>

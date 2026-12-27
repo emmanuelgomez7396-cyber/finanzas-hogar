@@ -10,7 +10,7 @@ import { useDatos } from "./useDatos";
 const corto = (n: number) => (n >= 1e6 ? `$${String(n / 1e6).replace(".", ",")} M` : n >= 1000 ? `$${n / 1000} mil` : `$${n}`);
 const Punto = ({ color }: { color: string }) => <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
 
-/** Gastos de un rango: del hogar (por persona) o de una persona (compartidos y privados). */
+/** Gastos de un rango: del hogar (por persona) o los míos (compartidos y privados). */
 export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar; version: number; quien: Quien; desde: string | null; hasta: string | null }) {
   const { datos, error } = useDatos(`${version}|${desde}|${hasta}`, () => pedir(supabase.rpc("gastos_agrupados", { p_desde: desde, p_hasta: hasta })) as Promise<GastoDia[]>);
   if (error && !datos) return <p role="alert" className="text-over">{error}</p>;
@@ -18,10 +18,9 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
 
   const color = (id: string) => `var(--person-${hogar.miembros.findIndex((m) => m.user_id === id) === 0 ? 1 : 2})`;
   const persona = hogar.miembros.find((m) => m.user_id === quien);
-  const yo = quien === hogar.yo;
   const gastos = datos.filter((g) => (persona ? g.persona === quien : !g.privado));
   const series: Serie[] = !persona ? hogar.miembros.map((m) => ({ nombre: m.nombre, color: color(m.user_id), es: (g) => g.persona === m.user_id }))
-    : [{ nombre: "Del hogar", color: color(quien), es: (g: GastoDia) => !g.privado }, ...(yo ? [{ nombre: "Solo mío", color: `color-mix(in oklab, ${color(quien)} 45%, var(--bg-canvas))`, es: (g: GastoDia) => g.privado }] : [])];
+    : [{ nombre: "Del hogar", color: color(quien), es: (g: GastoDia) => !g.privado }, { nombre: "Solo mío", color: `color-mix(in oklab, ${color(quien)} 45%, var(--bg-canvas))`, es: (g: GastoDia) => g.privado }];
   const totales = series.map((s) => gastos.reduce((t, g) => t + (s.es(g) ? g.neto : 0), 0));
   const total = totales.reduce((a, b) => a + b, 0);
   const categorias = porCategoria(gastos, series);
@@ -29,19 +28,17 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
   const manana = sumarDias(hoy(), 1), trasUltimo = gastos.length ? sumarDias(gastos.at(-1)!.fecha, 1) : manana;
   const semana = sumarDias(primero ?? manana, 7); // Al menos una semana, para que un solo día no llene la gráfica.
   const final = [hasta ?? "9999", [manana, trasUltimo, semana].sort()[2]].sort()[0];
-  const nota = persona && !yo && <p className="text-sm text-muted">Solo ves lo que {persona.nombre} marca como del hogar. Lo privado es suyo.</p>;
 
   if (!gastos.length || !primero) return (
     <section className="space-y-2">
-      <h2 className="text-lg font-semibold">{persona ? `Gastos de ${persona.nombre}` : "Gastos compartidos"}</h2>
-      <p className="text-muted">{!persona ? "Aún no hay gastos compartidos en estas fechas. Aparecen cuando cualquiera de los dos marca uno como “Del hogar”." : yo ? "Aún no tienes gastos en estas fechas." : `${persona.nombre} aún no ha compartido gastos en estas fechas.`}</p>
-      {nota}
+      <h2 className="text-lg font-semibold">{persona ? "Mis gastos" : "Gastos compartidos"}</h2>
+      <p className="text-muted">{!persona ? "Aún no hay gastos compartidos en estas fechas. Aparecen cuando cualquiera de los dos marca uno como “Del hogar”." : "Aún no tienes gastos en estas fechas."}</p>
     </section>
   );
   return (
     <div className="space-y-7">
       <section>
-        <h2 className="text-lg font-semibold">{persona ? `Gastos de ${persona.nombre}` : "Gastos compartidos"}</h2>
+        <h2 className="text-lg font-semibold">{persona ? "Mis gastos" : "Gastos compartidos"}</h2>
         <Dinero v={total} className="block text-3xl font-semibold leading-tight" />
         <div aria-hidden className="mt-3 flex h-4 gap-0.5">
           {series.map((s, i) => totales[i] > 0 && <span key={s.nombre} className="h-full first:rounded-l last:rounded-r" style={{ background: s.color, flexGrow: totales[i], flexBasis: 0 }} />)}
@@ -52,7 +49,6 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
               {total > 0 && totales.every((t) => t >= 0) && <span className="text-sm text-muted">{Math.round((totales[i] / total) * 100)} %</span>}<Dinero v={totales[i]} className="min-w-24 text-right font-semibold" /></li>
           ))}
         </ul>
-        {nota && <div className="mt-3">{nota}</div>}
       </section>
       <section>
         <h2 className="mb-2 text-lg font-semibold">Por categoría</h2>
