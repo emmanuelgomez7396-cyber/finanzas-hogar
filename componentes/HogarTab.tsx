@@ -20,8 +20,8 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
   const [hoja, setHoja] = useState<"correo" | "pasos">();
   const [aviso, setAviso] = useState("");
   const { datos } = useDatos(String(version), async () => {
-    const [c, a, m] = await Promise.all([supabase.rpc("correo_conectado"), supabase.from("ingesta_alertas").select("*").eq("resuelta", false).order("creado_en", { ascending: false }).limit(20), supabase.auth.mfa.listFactors()]);
-    return { correo: c.data as string | null, alertas: (a.data ?? []) as Alerta[], pasos: Boolean(m.data?.totp.length) };
+    const [c, a, m, u] = await Promise.all([supabase.rpc("correo_conectado"), supabase.from("ingesta_alertas").select("*").eq("resuelta", false).order("creado_en", { ascending: false }).limit(20), supabase.auth.mfa.listFactors(), supabase.from("movimientos").select("creado_en").eq("user_id", hogar.yo).eq("fuente", "bbva").order("creado_en", { ascending: false }).limit(1)]);
+    return { correo: c.data as string | null, ultimo: u.data?.[0]?.creado_en as string | undefined, alertas: (a.data ?? []) as Alerta[], pasos: Boolean(m.data?.totp.length) };
   });
   const intentar = async (f: () => Promise<void>) => { setAviso(""); try { await f(); } catch (e) { setAviso((e as Error).message); } };
   const listo = () => { setCuenta(undefined); setPeriodo(undefined); setHoja(undefined); recargar(); };
@@ -63,7 +63,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
       <section>
         <h2 className="text-lg font-semibold">Mi configuración</h2>
         <ul className="divide-y divide-line">
-          <Fila titulo="Correos de BBVA" detalle={datos?.correo ? `Clave creada el ${fechaCorta(datos.correo.slice(0, 10))}` : "Sin conectar. Los cobros no entran solos."} alTocar={() => setHoja("correo")} />
+          <Fila titulo="Correos de BBVA" detalle={datos?.correo ? datos.ultimo ? `Último movimiento recibido el ${fechaCorta(hoy(new Date(datos.ultimo)))}` : `Clave creada el ${fechaCorta(hoy(new Date(datos.correo)))}. Aún no llega ningún movimiento.` : "Sin conectar. Los cobros no entran solos."} alTocar={() => setHoja("correo")} />
           <Fila titulo="Verificación en dos pasos" detalle={datos?.pasos ? "Activa" : "Sin activar"} alTocar={() => (datos?.pasos ? setAviso("La verificación en dos pasos ya está activa.") : setHoja("pasos"))} />
           <Fila titulo="Exportar mis datos" detalle="Archivo para Excel con lo que tú puedes ver" alTocar={() => intentar(exportar)} />
         </ul>

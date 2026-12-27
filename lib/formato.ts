@@ -48,3 +48,10 @@ export function fechaDePago(inicio: string, dia: number): string {
   const en = (mes: number) => new Date(Date.UTC(a, mes, Math.min(dia, new Date(Date.UTC(a, mes + 1, 0)).getUTCDate()))).toISOString().slice(0, 10);
   return en(m - 1) >= inicio ? en(m - 1) : en(m);
 }
+
+/** Días sin recibir correos de BBVA si ya son 3 o más; null si no hay conexión o todo va normal. */
+export function diasSinCorreos(clave: string | null, ultimo: string | undefined, dia: string): number | null {
+  if (!clave) return null;
+  const d = diasEntre(hoy(new Date([clave, ultimo ?? clave].sort((a, b) => Date.parse(a) - Date.parse(b))[1])), dia);
+  return d >= 3 ? d : null;
+}

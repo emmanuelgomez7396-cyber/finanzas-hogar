@@ -184,3 +184,17 @@ test("gastos fijos propios: solo su dueño los ve, y el pago queda privado", asy
   assert.deepEqual((await q(`select nombre,monto,pagado from fijos_del_periodo('2027-01-10') order by nombre`)).map((x) => [x.nombre, +x.monto, +x.pagado]), [["Arriendo", 5, 0], ["Gimnasio", 110000, 110000]]);
   assert.deepEqual(await res(q, "2027-01-10"), [0, 0, 0, 800000]);
 });
+
+test("categorías recordadas: la última del comercio, sin mostrar las privadas del otro", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into categorias(nombre) values('Una prueba'),('Otra prueba')`);
+  const [c1, c2] = (await q(`select id from categorias where nombre like '%prueba' order by nombre`)).map((x) => x.id);
+  const pon = (d, c, priv, h) => db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,categoria_id,actualizado_en) values('${d}',1,'gasto','2027-01-05',${priv},'${c}','2027-01-05 ${h}:00')`);
+  await pon("TIENDA", c1, false, 10); await pon("tienda ", c2, false, 11); await pon("Regalo", c1, true, 10);
+  const ver = async () => Object.fromEntries((await q("select * from categorias_recordadas()")).map((x) => [x.comercio, x.categoria_id]));
+  assert.deepEqual(await ver(), { tienda: c2, regalo: c1 });
+  await como(B);
+  assert.deepEqual(await ver(), { tienda: c2 });
+  await pon("Tienda", c1, true, 9);
+  assert.deepEqual(await ver(), { tienda: c1 });
+});

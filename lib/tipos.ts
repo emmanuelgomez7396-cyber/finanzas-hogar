@@ -15,6 +15,8 @@ export type Deuda = { id: string; nombre: string; monto_inicial: number; saldo_r
 export type Fijo = { id: string; nombre: string; monto: number; dia_pago: number | null; categoria_id: string | null; /** null: del hogar. */ dueno_id: string | null };
 export type FijoPeriodo = Fijo & { pagado: number; pagado_por: string | null };
 export type GastoDia = { fecha: string; persona: string; categoria: string | null; privado: boolean; neto: number };
+/** Qué lista de movimientos se mira. */
+export type Modo = "todos" | "revisar" | "clasificar";
 /** De quién son los gastos que se miran: "hogar" (los compartidos) o mi id (todos los míos). */
 export type Quien = string;
 export type Resumen = { inicio: string; fin: string | null; saldo_inicial: number; entro: number; salio: number; ahorrado: number; queda: number };

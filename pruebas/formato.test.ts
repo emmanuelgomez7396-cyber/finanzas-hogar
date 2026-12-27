@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { celda, cop, escribirMonto, fechaDePago, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
+import { celda, cop, diasSinCorreos, escribirMonto, fechaDePago, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
 
 test("montos: leer, escribir y mostrar", () => {
   assert.equal(leerMonto("12.900,50"), 12900.5);
@@ -26,3 +26,8 @@ test("ritmo del periodo", () => {
 
 test("día de pago dentro del periodo", () =>
   assert.deepEqual([fechaDePago("2027-01-26", 28), fechaDePago("2027-01-26", 5), fechaDePago("2027-02-10", 31), fechaDePago("2026-12-26", 5), fechaDePago("2027-01-31", 30)], ["2027-01-28", "2027-02-05", "2027-02-28", "2027-01-05", "2027-02-28"]));
+
+test("aviso de BBVA: desde el tercer día sin correos", () => {
+  const d = (u: string | undefined, dia: string, clave: string | null = "2027-01-01T12:00:00Z") => diasSinCorreos(clave, u, dia);
+  assert.deepEqual([d("2027-01-10T15:00:00Z", "2027-01-12"), d("2027-01-10T15:00:00Z", "2027-01-13"), d(undefined, "2027-01-05"), d("2026-12-01T15:00:00+00:00", "2027-01-02"), d(undefined, "2027-02-01", null)], [null, 3, 4, null, null]);
+});

@@ -101,4 +101,18 @@ with sync_playwright() as p:
     tab(a, "Plan"); a.get_by_role("button", name="Nueva deuda").click(); a.get_by_label("Nombre").fill("Crédito"); a.get_by_label("Saldo actual").fill("2000000"); a.get_by_label("Tasa anual").fill("24,5"); a.get_by_role("button", name="Guardar deuda").click(); expect(a.get_by_text("24,5 % EA")).to_be_visible()
     a.get_by_role("button", name="Nueva meta").click(); a.get_by_label("¿Para qué?").fill("Vacaciones"); a.get_by_label("¿Cuánto necesitan?").fill("1000000"); a.get_by_role("button", name="Guardar meta").click(); expect(a.get_by_text("Vacaciones")).to_be_visible()
     nuevo(a, "250000", tipo="Ahorro"); a.get_by_role("button", name="Modo oscuro").click(); a.get_by_role("button", name="Ocultar montos").click(); tab(a, "Inicio"); expect(a.get_by_text("$ ••••••").first).to_be_visible(); a.get_by_role("button", name="Mostrar montos").click(); a.screenshot(path=f"{D}/5-oscuro.png", full_page=True); tab(a,"Ajustes"); a.screenshot(path=f"{D}/6-hogar.png", full_page=True)
+    # Categorías: se eligen al revisar, se recuerdan por comercio y se ponen a todos los iguales
+    cobro = """async([d,m])=>{const s=JSON.parse(Object.entries(localStorage).find(([k])=>k.includes('auth-token'))[1]);const r=await fetch('http://localhost:54321/rest/v1/movimientos',{method:'POST',headers:{authorization:'Bearer '+s.access_token},body:JSON.stringify({descripcion:d,monto:m,tipo:'gasto',fecha:'2027-01-27',fuente:'bbva',ref_externa:d+m})});if(!r.ok)throw 1}"""
+    for d, m in (("CAFE UNO", 7001), ("CAFE DOS", 7002), ("CAFE DOS", 7003)): b.evaluate(cobro, [d, m])
+    b.reload(); b.get_by_role("button", name="3 por revisar").click()
+    b.get_by_label("Categoría de CAFE UNO").select_option(label="Comidas fuera"); b.screenshot(path=f"{D}/12-revisar.png")
+    for k in (2, 1, 0): b.get_by_role("button", name="Solo mío", exact=True).first.click(); expect(b.get_by_role("button", name="Solo mío", exact=True)).to_have_count(k)
+    b.get_by_role("button", name="Sin categoría").click(); expect(b.get_by_label("Categoría de CAFE DOS")).to_have_count(2); expect(b.get_by_label("Categoría de CAFE UNO")).to_have_count(0); b.screenshot(path=f"{D}/13-sin.png")
+    b.get_by_label("Categoría de CAFE DOS").first.select_option(label="Mercado"); expect(b.get_by_text("2 gastos de CAFE DOS en Mercado")).to_be_visible(); expect(b.get_by_label("Categoría de CAFE DOS")).to_have_count(0)
+    b.evaluate(cobro, ["CAFE DOS", 7004]); tab(b, "Inicio"); b.reload(); b.get_by_role("button", name="1 por revisar").click(); expect(b.get_by_label("Categoría de CAFE DOS").locator("option:checked")).to_have_text("Mercado"); b.get_by_role("button", name="Solo mío", exact=True).click(); expect(b.get_by_text("Todo está revisado")).to_be_visible()
+    # Segundo sueldo: suma sin abrir periodo
+    tab(b, "Inicio"); expect(b.get_by_text("no llega nada de BBVA")).to_be_visible(); antes = b.get_by_text("26 ene a próximo pago"); expect(antes).to_be_visible()
+    b.get_by_role("button", name="Me pagaron").click(); expect(b.get_by_role("radio", name=re.compile("Sumar"))).to_have_attribute("aria-checked", "true"); b.get_by_label("¿Cuánto te pagaron?").fill("1000000"); b.screenshot(path=f"{D}/14-pago.png"); b.get_by_role("button", name="Sumar a este periodo").click()
+    expect(b.get_by_text("$5.400.000")).to_be_visible(); expect(antes).to_be_visible(); b.screenshot(path=f"{D}/15-inicio.png")
+    b.get_by_role("button", name=re.compile("no llega nada")).click(); expect(b.get_by_text(re.compile("Último movimiento recibido"))).to_be_visible()
     print("ancho", a.evaluate("document.documentElement.scrollWidth")); print("errores", errores); print("RECORRIDO OK")

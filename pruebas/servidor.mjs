@@ -61,7 +61,8 @@ async function atender(req, res, texto) {
     for (const [k, v] of p) {
       if (["select", "order", "limit", "offset", "on_conflict", "columns"].includes(k)) continue;
       const [op, ...r] = v.split("."); const val = r.join(".");
-      if (op === "in") { args.push(val.slice(1, -1).split(",")); dond.push(`${id(k)}::text = any($${args.length}::text[])`); if (k === "monto") { dond.pop(); dond.push(`monto = any($${args.length}::numeric[])`); } }
+      if (op === "is") dond.push(`${id(k)} is null`);
+      else if (op === "in") { args.push(val.slice(1, -1).split(",")); dond.push(`${id(k)}::text = any($${args.length}::text[])`); if (k === "monto") { dond.pop(); dond.push(`monto = any($${args.length}::numeric[])`); } }
       else { args.push(val); dond.push(`${id(k)} ${OPS[op]} $${args.length}`); }
     }
     const w = dond.length ? " where " + dond.join(" and ") : "";

@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
 import { hoy } from "@/lib/formato";
 import { configurado, pedir, supabase } from "@/lib/supabase";
-import type { Hogar, Quien } from "@/lib/tipos";
+import type { Hogar, Modo, Quien } from "@/lib/tipos";
 import { Bienvenida, Entrar, SegundoPaso } from "./Acceso";
 import { FormMovimiento } from "./FormMovimiento";
 import { HogarTab } from "./HogarTab";
@@ -59,7 +59,7 @@ function Casa({ yo }: { yo: string }) {
   const recargar = useCallback(() => setVersion((v) => v + 1), []);
   const { datos: hogar, error } = useDatos(String(version), () => cargarHogar(yo));
   const [vista, setVista] = useState<Vista>("inicio");
-  const [revisar, setRevisar] = useState(false);
+  const [modo, setModo] = useState<Modo>("todos");
   const [nuevo, setNuevo] = useState(false);
   const [visto, setVisto] = useState<string>();
   const [quien, setQuien] = useState<Quien>(() => { try { return localStorage.getItem("quien") ?? "hogar"; } catch { return "hogar"; } });
@@ -85,7 +85,7 @@ function Casa({ yo }: { yo: string }) {
   const periodo = ps[i] ?? ps.at(-1);
   const de = quien === yo ? yo : "hogar"; // Cada quien ve lo suyo y lo del hogar.
   const fin = i > 0 ? ps[i - 1].inicio : null;
-  const ir = (v: Vista) => { setVista(v); if (v === "movimientos") setRevisar(false); scrollTo(0, 0); };
+  const ir = (v: Vista) => { setVista(v); if (v === "movimientos") setModo("todos"); scrollTo(0, 0); };
   const mover = (d: number) => (i + d >= 0 && i + d <= ps.length ? () => setVisto(ps[i + d]?.inicio ?? ANTES) : undefined);
 
   return (
@@ -99,7 +99,7 @@ function Casa({ yo }: { yo: string }) {
           </div>
         </header>
         {error && <p role="alert" className="mb-3 text-sm text-over">{error}</p>}
-        {((vista === "inicio" && periodo) || (vista === "movimientos" && !revisar)) && (
+        {((vista === "inicio" && periodo) || (vista === "movimientos" && modo === "todos")) && (
           <div role="group" aria-label="Vista" className="mb-4 grid auto-cols-fr grid-flow-col rounded-xl border border-line bg-card p-1">
             {[{ user_id: yo, nombre: "Mis gastos" }, { user_id: "hogar", nombre: "Hogar" }].map((m) => (
               <button key={m.user_id} aria-pressed={de === m.user_id} onClick={() => { setQuien(m.user_id); recordar("quien", m.user_id); }} className={`min-h-10 min-w-0 truncate rounded-lg px-2 text-sm font-medium ${de === m.user_id ? "bg-home text-onhome" : "text-muted"}`}>{m.nombre}</button>
@@ -107,8 +107,8 @@ function Casa({ yo }: { yo: string }) {
           </div>
         )}
         <main>
-          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} anterior={mover(1)} siguiente={mover(-1)} irARevisar={() => { setRevisar(true); setVista("movimientos"); scrollTo(0, 0); }} /> : <PrimerPeriodo alGuardar={recargar} />)}
-          {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, revisar, setRevisar }} quien={de} />}
+          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} anterior={mover(1)} siguiente={mover(-1)} irA={(m) => { setModo(m); setVista("movimientos"); scrollTo(0, 0); }} irAAjustes={() => ir("ajustes")} /> : <PrimerPeriodo alGuardar={recargar} />)}
+          {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, modo, setModo }} quien={de} />}
           {vista === "plan" && <Plan {...{ hogar, version, periodo, recargar }} />}
           {vista === "ajustes" && <HogarTab {...{ hogar, version, recargar }} />}
         </main>

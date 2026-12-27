@@ -1,20 +1,26 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
-import { diasEntre, fechaCorta, hoy, leerMonto, ritmo, sumarDias } from "@/lib/formato";
+import { diasEntre, diasSinCorreos, fechaCorta, hoy, leerMonto, ritmo, sumarDias } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
-import type { Claras, FijoPeriodo, Hogar, Movimiento, Periodo, Presupuesto, Quien, Resumen } from "@/lib/tipos";
+import type { Claras, FijoPeriodo, Hogar, Modo, Periodo, Presupuesto, Quien, Resumen } from "@/lib/tipos";
 import { falta, Fijos } from "./Fijos";
 import { Graficas } from "./Graficas";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
 import { useDatos } from "./useDatos";
 
-type Props = { hogar: Hogar; version: number; periodo: Periodo; fin: string | null; antes: boolean; quien: Quien; anterior?: () => void; siguiente?: () => void; recargar: () => void; irARevisar: () => void };
+type Props = { hogar: Hogar; version: number; periodo: Periodo; fin: string | null; antes: boolean; quien: Quien; anterior?: () => void; siguiente?: () => void; recargar: () => void; irA: (m: Modo) => void; irAAjustes: () => void };
 
-export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, siguiente, recargar, irARevisar }: Props) {
+export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, siguiente, recargar, irA, irAAjustes }: Props) {
   const f = periodo.inicio;
   const dia = hoy();
-  const { datos: porRevisar = 0 } = useDatos(String(version), async () => (await pedir(supabase.from("movimientos").select("id").eq("user_id", hogar.yo).eq("revisado", false).limit(100)) as Pick<Movimiento, "id">[]).length);
+  const { datos: avisos } = useDatos(String(version), async () => {
+    const mios = () => supabase.from("movimientos").select("id,creado_en").eq("user_id", hogar.yo).limit(100);
+    const [revisar, sinCategoria, ultimo, clave] = await Promise.all([
+      pedir(mios().eq("revisado", false)), pedir(mios().eq("revisado", true).eq("tipo", "gasto").is("categoria_id", null)),
+      pedir(mios().eq("fuente", "bbva").order("creado_en", { ascending: false })), pedir(supabase.rpc("correo_conectado")) as Promise<string | null>]);
+    return { revisar: revisar.length, sinCategoria: sinCategoria.length, silencio: diasSinCorreos(clave, ultimo[0]?.creado_en, dia) };
+  });
   const [enFijos, setEnFijos] = useState(false);
   const { datos: fijos, error: fallo } = useDatos(`${version}|${f}`, () => pedir(supabase.rpc("fijos_del_periodo", { p_fecha: f })) as Promise<FijoPeriodo[]>);
   const propios = quien !== "hogar";
@@ -34,10 +40,22 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
         </p>
         <button className="-mr-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo siguiente" disabled={!siguiente} onClick={siguiente}><ChevronRight /></button>
       </nav>
-      {!enFijos && porRevisar > 0 && (quien === "hogar" || quien === hogar.yo) && (
-        <button onClick={irARevisar} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
+      {!enFijos && avisos?.silencio && (
+        <button onClick={irAAjustes} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-left">
+          <CircleAlert className="shrink-0 text-warn" size={20} />
+          <span className="flex-1"><span className="block font-semibold">Hace {avisos.silencio} días no llega nada de BBVA</span><span className="text-sm text-muted">Si usaste el banco en estos días, revisa la conexión.</span></span><ChevronRight size={20} />
+        </button>
+      )}
+      {!enFijos && !!avisos && avisos.revisar === 0 && avisos.sinCategoria > 0 && (
+        <button onClick={() => irA("clasificar")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
           <CircleAlert className="shrink-0 text-home" size={20} />
-          <span className="flex-1 font-semibold">{porRevisar === 100 ? "100 o más" : porRevisar} por revisar</span><ChevronRight size={20} />
+          <span className="flex-1 font-semibold">{avisos.sinCategoria === 100 ? "100 o más" : avisos.sinCategoria} sin categoría</span><ChevronRight size={20} />
+        </button>
+      )}
+      {!enFijos && !!avisos && avisos.revisar > 0 && (
+        <button onClick={() => irA("revisar")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
+          <CircleAlert className="shrink-0 text-home" size={20} />
+          <span className="flex-1 font-semibold">{avisos.revisar === 100 ? "100 o más" : avisos.revisar} por revisar</span><ChevronRight size={20} />
         </button>
       )}
       {!enFijos && porPagar > 0 && !fin && (
@@ -136,7 +154,7 @@ function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children 
           : <p className="mt-1 text-sm text-muted">Cuando {debe.nombre} te pague, lo registra desde su teléfono.</p>)}
       </section>
 
-      {pagando && <MePagaron queda={r.queda} minima={sumarDias(f, 1)} alCerrar={() => setPagando(false)} alGuardar={() => { setPagando(false); recargar(); }} />}
+      {pagando && <MePagaron queda={r.queda} inicio={f} alCerrar={() => setPagando(false)} alGuardar={() => { setPagando(false); recargar(); }} />}
       {saldando && debe && recibe && (
         <Hoja titulo={`Pagarle a ${recibe.nombre}`} alCerrar={() => setSaldando(false)}>
           <Formulario boton="Registrar pago" alGuardar={async () => {
@@ -151,22 +169,31 @@ function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children 
   );
 }
 
-function MePagaron({ queda, minima, alCerrar, alGuardar }: { queda: number; minima: string; alCerrar: () => void; alGuardar: () => void }) {
+function MePagaron({ queda, inicio, alCerrar, alGuardar }: { queda: number; inicio: string; alCerrar: () => void; alGuardar: () => void }) {
   const [monto, setMonto] = useState("");
   const [antes, setAntes] = useState("");
   const [fecha, setFecha] = useState(hoy());
+  // En los primeros 20 días lo normal es que sea el sueldo del otro, no el que abre el periodo siguiente.
+  const van = diasEntre(inicio, hoy());
+  const [nuevo, setNuevo] = useState(van >= 20);
   return (
     <Hoja titulo="Me pagaron" alCerrar={alCerrar}>
-      <Formulario boton="Empezar periodo nuevo" alGuardar={async () => {
+      <Formulario boton={nuevo ? "Empezar periodo nuevo" : "Sumar a este periodo"} alGuardar={async () => {
         const n = leerMonto(monto);
         if (!n) throw new Error("Escribe cuánto te pagaron.");
-        await pedir(supabase.rpc("me_pagaron", { p_monto: n, p_fecha: fecha, p_saldo_anterior: leerMonto(antes) ?? 0 }));
+        if (nuevo) await pedir(supabase.rpc("me_pagaron", { p_monto: n, p_fecha: fecha, p_saldo_anterior: leerMonto(antes) ?? 0 }));
+        else await pedir(supabase.from("movimientos").insert({ descripcion: "Pago", monto: n, tipo: "ingreso", fecha, es_privado: false, revisado: true }));
         alGuardar();
       }}>
-        <p className="rounded-xl bg-soft p-3.5">El periodo cierra con <Dinero v={Math.abs(queda)} className="font-semibold" /> {queda < 0 ? "de faltante" : "de sobra"}, según lo registrado hasta hoy.</p>
+        <div role="radiogroup" aria-label="Qué hacer con este pago" className="space-y-2">
+          {([[false, "Sumar a este periodo", "Es el sueldo del otro o un pago adicional. El periodo sigue igual."], [true, "Empezar periodo nuevo", "Cierra el actual y vuelve a contar los gastos desde este pago."]] as const).filter(([v]) => !v || van >= 1).map(([v, n, d]) => (
+            <button key={n} type="button" role="radio" aria-checked={nuevo === v} onClick={() => setNuevo(v)} className={`block w-full rounded-xl border-2 p-3.5 text-left ${nuevo === v ? "border-home bg-soft" : "border-line bg-card"}`}><span className="block font-semibold">{n}</span><span className="text-sm text-muted">{d}</span></button>
+          ))}
+        </div>
+        {nuevo && <p className="rounded-xl bg-soft p-3.5">El periodo cierra con <Dinero v={Math.abs(queda)} className="font-semibold" /> {queda < 0 ? "de faltante" : "de sobra"}, según lo registrado hasta hoy.</p>}
         <Campo etiqueta="¿Cuánto te pagaron?"><Monto grande required valor={monto} alCambiar={setMonto} /></Campo>
-        <Campo etiqueta="¿Qué día?"><input className="campo" type="date" required min={minima} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
-        <Campo etiqueta="¿Cuánta plata arrastras de antes?" ayuda="Solo lo que tenías antes de este pago. Déjalo vacío si empiezas de cero."><Monto valor={antes} alCambiar={setAntes} /></Campo>
+        <Campo etiqueta="¿Qué día?"><input className="campo" type="date" required min={nuevo ? sumarDias(inicio, 1) : inicio} max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>
+        {nuevo && <Campo etiqueta="¿Cuánta plata arrastras de antes?" ayuda="Solo lo que tenías antes de este pago. Déjalo vacío si empiezas de cero."><Monto valor={antes} alCambiar={setAntes} /></Campo>}
       </Formulario>
     </Hoja>
   );
