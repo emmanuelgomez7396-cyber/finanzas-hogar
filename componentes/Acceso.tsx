@@ -5,10 +5,12 @@ import { pedir, supabase, traducir } from "@/lib/supabase";
 import { Campo, Formulario } from "./ui";
 
 const Marco = ({ titulo, texto, children }: { titulo: string; texto: string; children: React.ReactNode }) => (
-  <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-12">
+  <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
+    <div className="vidrio entra p-6">
     <h1 className="text-3xl font-semibold tracking-tight text-home">{titulo}</h1>
     <p className="mb-7 mt-2 text-muted">{texto}</p>
     {children}
+    </div>
   </main>
 );
 

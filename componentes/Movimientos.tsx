@@ -5,7 +5,7 @@ import { diasEntre, fechaCorta, sumarDias } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
 import type { Fijo, Hogar, Modo, Movimiento, Periodo, Quien, Tipo } from "@/lib/tipos";
 import { FormMovimiento } from "./FormMovimiento";
-import { Dinero } from "./ui";
+import { Dinero, Segmento } from "./ui";
 import { useDatos } from "./useDatos";
 
 const signo = (m: Movimiento) => (m.tipo === "gasto" || m.tipo === "ahorro" ? -m.monto : m.monto);
@@ -69,10 +69,8 @@ export function Movimientos({ hogar, version, periodo, fin, antes, quien, recarg
   }
 
   return (
-    <div>
-      <div role="group" aria-label="Qué ver" className="mb-4 grid grid-cols-3 rounded-xl border border-line bg-card p-1">
-        {([["todos", antes ? `Antes del ${fechaCorta(periodo!.inicio)}` : periodo ? "Del periodo" : "Todos"], ["revisar", "Por revisar"], ["clasificar", "Sin categoría"]] as const).map(([v, n]) => <button key={n} aria-pressed={modo === v} onClick={() => { setModo(v); setHecho(""); }} className={`min-h-10 rounded-lg px-1 text-sm font-medium ${modo === v ? "bg-home text-onhome" : "text-muted"}`}>{n}</button>)}
-      </div>
+    <section>
+      <Segmento etiqueta="Qué ver" className="-mx-2 -mt-2 mb-4 bg-soft" opciones={[["todos", antes ? `Antes del ${fechaCorta(periodo!.inicio)}` : periodo ? "Del periodo" : "Todos"], ["revisar", "Por revisar"], ["clasificar", "Sin categoría"]]} valor={modo} alCambiar={(v) => { setModo(v); setHecho(""); }} />
       {clasificar && lista.length > 0 && <p className="mb-2 text-sm text-muted">Tus gastos ya revisados. La categoría que elijas se pone a todos los del mismo comercio, y la app la recuerda para los próximos.</p>}
       {hecho && <p role="status" className="mb-2 text-sm font-medium text-ok">{hecho}</p>}
       {modo === "todos" && (
@@ -112,6 +110,6 @@ export function Movimientos({ hogar, version, periodo, fin, antes, quien, recarg
         })}
       </ul>
       {editando && <FormMovimiento hogar={hogar} mov={editando} alCerrar={() => setEditando(undefined)} alGuardar={() => { setEditando(undefined); recargar(); }} />}
-    </div>
+    </section>
   );
 }

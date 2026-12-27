@@ -4,7 +4,7 @@ import { House, Lock } from "lucide-react";
 import { hoy, leerMonto, montoATexto } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
 import type { Fijo, Hogar, Movimiento, Tipo } from "@/lib/tipos";
-import { Campo, Formulario, Hoja, Interruptor, Monto } from "./ui";
+import { Campo, Formulario, Hoja, Interruptor, Monto, Segmento } from "./ui";
 
 const TIPOS: [Tipo, string][] = [["gasto", "Gasto"], ["ingreso", "Ingreso"], ["ahorro", "Ahorro"], ["transferencia", "Traslado"]];
 
@@ -66,9 +66,7 @@ export function FormMovimiento({ hogar, mov, pagar, alCerrar, alGuardar }: { hog
     <Hoja titulo={mov ? "Editar movimiento" : pagar ? `Pagar ${pagar.nombre}` : "Nuevo movimiento"} alCerrar={alCerrar}>
       <Formulario boton={mov && !mov.revisado ? "Confirmar" : "Guardar"} alGuardar={guardar}
         pie={mov && mio && <button type="button" className="min-h-11 w-full font-medium text-over" onClick={borrar}>Borrar movimiento</button>}>
-        <div role="group" aria-label="Tipo" className="grid grid-cols-4 rounded-xl border border-line bg-card p-1">
-          {TIPOS.map(([t, n]) => <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)} className={`min-h-10 rounded-lg text-sm font-medium ${tipo === t ? "bg-home text-onhome" : "text-muted"}`}>{n}</button>)}
-        </div>
+        <Segmento etiqueta="Tipo" className="bg-soft" opciones={TIPOS} valor={tipo} alCambiar={setTipo} />
         {tipo === "transferencia" && <p className="text-sm text-muted">Plata entre cuentas propias, entre ustedes dos o para pagar la tarjeta. No cuenta como gasto.</p>}
         <div>
           <Monto grande autoFocus={!mov && !pagar} required aria-label="Monto" valor={monto} alCambiar={setMonto} />

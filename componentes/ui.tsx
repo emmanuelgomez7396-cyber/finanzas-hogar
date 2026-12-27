@@ -8,6 +8,37 @@ export function Dinero({ v, className = "" }: { v: number; className?: string })
   return <span className={`money ${className}`}>{use(Oculto) ? "$ ••••••" : cop(v)}</span>;
 }
 
+/** Cifra principal: corre desde el valor anterior hasta el nuevo. */
+export function Contador({ v, className = "" }: { v: number; className?: string }) {
+  const [visto, setVisto] = useState(0);
+  const desde = useRef(0);
+  useEffect(() => {
+    const de = desde.current;
+    let id = 0, inicio = 0;
+    const paso = (t: number) => {
+      inicio ||= t;
+      const p = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : Math.min((t - inicio) / 700, 1);
+      desde.current = p === 1 ? v : Math.round(de + (v - de) * (1 - (1 - p) ** 4));
+      setVisto(desde.current);
+      if (p < 1) id = requestAnimationFrame(paso);
+    };
+    id = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(id);
+  }, [v]);
+  return <Dinero v={visto} className={className} />;
+}
+
+/** Opciones con una pastilla de vidrio que se desliza hasta la elegida. */
+export function Segmento<T extends string | boolean>({ etiqueta, opciones, valor, alCambiar, className = "" }: { etiqueta: string; opciones: readonly (readonly [T, string])[]; valor: T; alCambiar: (v: T) => void; className?: string }) {
+  const i = opciones.findIndex(([v]) => v === valor);
+  return (
+    <div role="group" aria-label={etiqueta} className={`relative flex rounded-2xl p-1 ${className}`}>
+      <span aria-hidden className="pastilla absolute inset-y-1 left-1 rounded-xl" style={{ width: `calc((100% - 0.5rem) / ${opciones.length})`, transform: `translateX(${i * 100}%)` }} />
+      {opciones.map(([v, n]) => <button key={n} type="button" aria-pressed={v === valor} onClick={() => alCambiar(v)} className={`relative min-h-11 min-w-0 flex-1 truncate px-1 text-sm ${v === valor ? "font-semibold text-elegida" : "font-medium text-muted"}`}>{n}</button>)}
+    </div>
+  );
+}
+
 export function Hoja({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); }, []);

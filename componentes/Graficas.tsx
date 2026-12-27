@@ -4,7 +4,7 @@ import { fechaCorta, hoy, sumarDias } from "@/lib/formato";
 import { porCategoria, porDia, topeEje, type Fila, type Serie } from "@/lib/grafica";
 import { pedir, supabase } from "@/lib/supabase";
 import type { GastoDia, Hogar, Quien } from "@/lib/tipos";
-import { Dinero, Oculto } from "./ui";
+import { Contador, Dinero, Oculto } from "./ui";
 import { useDatos } from "./useDatos";
 
 const corto = (n: number) => (n >= 1e6 ? `$${String(n / 1e6).replace(".", ",")} M` : n >= 1000 ? `$${n / 1000} mil` : `$${n}`);
@@ -14,7 +14,7 @@ const Punto = ({ color }: { color: string }) => <span aria-hidden className="siz
 export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar; version: number; quien: Quien; desde: string | null; hasta: string | null }) {
   const { datos, error } = useDatos(`${version}|${desde}|${hasta}`, () => pedir(supabase.rpc("gastos_agrupados", { p_desde: desde, p_hasta: hasta })) as Promise<GastoDia[]>);
   if (error && !datos) return <p role="alert" className="text-over">{error}</p>;
-  if (!datos) return <p className="text-muted">Cargando…</p>;
+  if (!datos) return <p className="p-4 font-medium">Cargando…</p>;
 
   const color = (id: string) => `var(--person-${hogar.miembros.findIndex((m) => m.user_id === id) === 0 ? 1 : 2})`;
   const persona = hogar.miembros.find((m) => m.user_id === quien);
@@ -36,11 +36,11 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
     </section>
   );
   return (
-    <div className="space-y-7">
+    <div className="space-y-3">
       <section>
         <h2 className="text-lg font-semibold">{persona ? "Mis gastos" : "Gastos compartidos"}</h2>
-        <Dinero v={total} className="block text-3xl font-semibold leading-tight" />
-        <div aria-hidden className="mt-3 flex h-4 gap-0.5">
+        <Contador v={total} className="block text-3xl font-semibold leading-tight" />
+        <div aria-hidden className="crece-x mt-3 flex h-4 gap-0.5">
           {series.map((s, i) => totales[i] > 0 && <span key={s.nombre} className="h-full first:rounded-l last:rounded-r" style={{ background: s.color, flexGrow: totales[i], flexBasis: 0 }} />)}
         </div>
         <ul className="mt-3 space-y-1.5">
@@ -62,7 +62,7 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
 function Barra({ f, max, series }: { f: Fila; max: number; series: Serie[] }) {
   const vistas = series.map((s, i) => ({ s, v: Math.max(f.partes[i], 0) })).filter((x) => x.v > 0);
   const suma = vistas.reduce((t, x) => t + x.v, 0);
-  return <span aria-hidden className="mt-1.5 flex h-3 gap-0.5" style={{ width: `${Math.max((suma / max) * 100, 1)}%` }}>{vistas.map(({ s, v }) => <span key={s.nombre} className="h-full last:rounded-r" style={{ background: s.color, flexGrow: v, flexBasis: 0 }} />)}</span>;
+  return <span aria-hidden className="crece-x mt-1.5 flex h-3 gap-0.5" style={{ width: `${Math.max((suma / max) * 100, 1)}%` }}>{vistas.map(({ s, v }) => <span key={s.nombre} className="h-full last:rounded-r" style={{ background: s.color, flexGrow: v, flexBasis: 0 }} />)}</span>;
 }
 
 function Categorias({ filas, series, nombre }: { filas: Fila[]; series: Serie[]; nombre: (id: string) => string }) {
@@ -107,12 +107,12 @@ function PorDia({ filas, cada, series }: { filas: Fila[]; cada: number; series: 
         <p className="flex flex-wrap gap-x-4 text-sm text-muted">{series.map((s, n) => <span key={s.nombre} className="flex items-center gap-1.5"><Punto color={s.color} />{s.nombre} <Dinero v={f.partes[n]} /></span>)}</p>
       </div>
       <div className="relative mt-3 h-36 border-b border-line">
-        {[1, 0.5].map((k) => <span key={k} aria-hidden className="absolute inset-x-0 border-t border-line" style={{ bottom: `${k * 100}%` }}>{!oculto && <span className="absolute right-0 top-0.5 bg-canvas pl-1 text-xs text-muted">{corto(eje * k)}</span>}</span>)}
+        {[1, 0.5].map((k) => <span key={k} aria-hidden className="absolute inset-x-0 border-t border-line" style={{ bottom: `${k * 100}%` }}>{!oculto && <span className="absolute right-0 top-0.5 pl-1 text-xs text-muted">{corto(eje * k)}</span>}</span>)}
         <div role="slider" tabIndex={0} aria-label="Elegir día" aria-valuemin={0} aria-valuemax={filas.length - 1} aria-valuenow={i} aria-valuetext={nombre(f)} onPointerDown={elegir} onPointerMove={elegir} onKeyDown={tecla}
           className="absolute inset-y-0 left-0 right-14 flex cursor-pointer touch-pan-y">
           {filas.map((x, n) => (
             <span key={x.clave} className={`flex h-full flex-1 flex-col-reverse items-center gap-0.5 ${n === i ? "bg-line/70" : ""}`}>
-              {series.map((s, k) => x.partes[k] > 0 && <span key={s.nombre} className="w-[calc(100%-2px)] max-w-6 last:rounded-t" style={{ background: s.color, height: `${(x.partes[k] / eje) * 100}%`, minHeight: 2 }} />)}
+              {series.map((s, k) => x.partes[k] > 0 && <span key={s.nombre} className="w-[calc(100%-2px)] max-w-6 crece-y last:rounded-t" style={{ background: s.color, height: `${(x.partes[k] / eje) * 100}%`, minHeight: 2 }} />)}
             </span>
           ))}
         </div>

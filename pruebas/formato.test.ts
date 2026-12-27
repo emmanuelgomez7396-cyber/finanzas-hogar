@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { celda, cop, diasSinCorreos, escribirMonto, fechaDePago, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
+import { celda, cop, diasSinCorreos, escribirMonto, fechaDePago, hoy, leerMonto, montoATexto, ritmo, saludo, sumarDias } from "../lib/formato.ts";
 
 test("montos: leer, escribir y mostrar", () => {
   assert.equal(leerMonto("12.900,50"), 12900.5);
@@ -31,3 +31,6 @@ test("aviso de BBVA: desde el tercer día sin correos", () => {
   const d = (u: string | undefined, dia: string, clave: string | null = "2027-01-01T12:00:00Z") => diasSinCorreos(clave, u, dia);
   assert.deepEqual([d("2027-01-10T15:00:00Z", "2027-01-12"), d("2027-01-10T15:00:00Z", "2027-01-13"), d(undefined, "2027-01-05"), d("2026-12-01T15:00:00+00:00", "2027-01-02"), d(undefined, "2027-02-01", null)], [null, 3, 4, null, null]);
 });
+
+test("saludo según la hora de Colombia", () =>
+  assert.deepEqual(["2027-01-01T13:00:00Z", "2027-01-01T18:00:00Z", "2027-01-02T01:00:00Z", "2027-01-01T08:00:00Z"].map((x) => saludo(new Date(x))), ["Buenos días", "Buenas tardes", "Buenas noches", "Buenas noches"]));

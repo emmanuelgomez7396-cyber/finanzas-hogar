@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
-import { hoy } from "@/lib/formato";
+import { fechaLarga, hoy, saludo } from "@/lib/formato";
 import { configurado, pedir, supabase } from "@/lib/supabase";
 import type { Hogar, Modo, Quien } from "@/lib/tipos";
 import { Bienvenida, Entrar, SegundoPaso } from "./Acceso";
@@ -11,10 +11,10 @@ import { HogarTab } from "./HogarTab";
 import { Inicio, PrimerPeriodo } from "./Inicio";
 import { Movimientos } from "./Movimientos";
 import { Plan } from "./Plan";
-import { Oculto } from "./ui";
+import { Oculto, Segmento } from "./ui";
 import { useDatos } from "./useDatos";
 
-const Centro = ({ children }: { children: React.ReactNode }) => <main className="mx-auto grid min-h-dvh max-w-md place-content-center px-6 text-center text-muted">{children}</main>;
+const Centro = ({ children }: { children: React.ReactNode }) => <main className="mx-auto grid min-h-dvh max-w-md place-content-center px-6 text-center font-medium">{children}</main>;
 
 export function App() {
   const [sesion, setSesion] = useState<Session | null>();
@@ -90,33 +90,33 @@ function Casa({ yo }: { yo: string }) {
 
   return (
     <Oculto value={oculto}>
-      <div className="mx-auto min-h-dvh max-w-lg px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
-        <header className="flex h-16 items-center justify-between">
-          <h1 className="text-xl font-semibold tracking-tight">{NAV.find(([v]) => v === vista)![1]}</h1>
-          <div className="-mr-2 flex text-muted">
+      <div className="mx-auto min-h-dvh max-w-lg px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
+        <header className="flex min-h-18 items-center justify-between gap-3 py-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{vista === "inicio" ? `${saludo()}, ${hogar.miembros.find((m) => m.user_id === yo)?.nombre ?? ""}` : NAV.find(([v]) => v === vista)![1]}</h1>
+            {vista === "inicio" && <p className="text-sm">{fechaLarga(hoy())}</p>}
+          </div>
+          <div className="vidrio flex shrink-0 !rounded-full text-ink">
             <button className="grid size-11 place-items-center rounded-full" aria-label={oculto ? "Mostrar montos" : "Ocultar montos"} onClick={() => { setOculto(!oculto); recordar("oculto", oculto ? "0" : "1"); }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button>
             <button className="grid size-11 place-items-center rounded-full" aria-label={oscuro ? "Modo claro" : "Modo oscuro"} onClick={() => { const t = oscuro ? "light" : "dark"; document.documentElement.dataset.theme = t; recordar("tema", t); setOscuro(!oscuro); }}>{oscuro ? <Sun size={20} /> : <Moon size={20} />}</button>
           </div>
         </header>
         {error && <p role="alert" className="mb-3 text-sm text-over">{error}</p>}
         {((vista === "inicio" && periodo) || (vista === "movimientos" && modo === "todos")) && (
-          <div role="group" aria-label="Vista" className="mb-4 grid auto-cols-fr grid-flow-col rounded-xl border border-line bg-card p-1">
-            {[{ user_id: yo, nombre: "Mis gastos" }, { user_id: "hogar", nombre: "Hogar" }].map((m) => (
-              <button key={m.user_id} aria-pressed={de === m.user_id} onClick={() => { setQuien(m.user_id); recordar("quien", m.user_id); }} className={`min-h-10 min-w-0 truncate rounded-lg px-2 text-sm font-medium ${de === m.user_id ? "bg-home text-onhome" : "text-muted"}`}>{m.nombre}</button>
-            ))}
-          </div>
+          <Segmento etiqueta="Vista" className="vidrio mb-3" opciones={[[yo, "Mis gastos"], ["hogar", "Hogar"]]} valor={de} alCambiar={(v) => { setQuien(v); recordar("quien", v); }} />
         )}
-        <main>
+        <main className="vistas">
           {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} anterior={mover(1)} siguiente={mover(-1)} irA={(m) => { setModo(m); setVista("movimientos"); scrollTo(0, 0); }} irAAjustes={() => ir("ajustes")} /> : <PrimerPeriodo alGuardar={recargar} />)}
           {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, modo, setModo }} quien={de} />}
           {vista === "plan" && <Plan {...{ hogar, version, periodo, recargar }} />}
           {vista === "ajustes" && <HogarTab {...{ hogar, version, recargar }} />}
         </main>
       </div>
-      <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center">
+      <nav aria-label="Principal" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.5rem))]">
+        <div className="vidrio denso pointer-events-auto relative mx-auto grid max-w-lg grid-cols-5 items-center !rounded-[1.9rem] p-1.5">
+          <span aria-hidden className="pastilla absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/5)] rounded-3xl" style={{ transform: `translateX(${[0, 1, 3, 4][NAV.findIndex(([v]) => v === vista)] * 100}%)` }} />
           {NAV.slice(0, 2).map(boton)}
-          <button aria-label="Nuevo movimiento" onClick={() => setNuevo(true)} className="mx-auto grid size-13 place-items-center rounded-full bg-home text-onhome"><Plus size={26} /></button>
+          <button aria-label="Nuevo movimiento" onClick={() => setNuevo(true)} className="mx-auto grid size-13 place-items-center rounded-full bg-home text-onhome shadow-lg shadow-home/35"><Plus size={26} /></button>
           {NAV.slice(2).map(boton)}
         </div>
       </nav>
@@ -124,6 +124,6 @@ function Casa({ yo }: { yo: string }) {
     </Oculto>
   );
   function boton([v, n, Icono]: (typeof NAV)[number]) {
-    return <button key={v} aria-current={vista === v ? "page" : undefined} onClick={() => ir(v)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[0.7rem] font-medium ${vista === v ? "text-home" : "text-muted"}`}><Icono size={22} />{n}</button>;
+    return <button key={v} aria-current={vista === v ? "page" : undefined} onClick={() => ir(v)} className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-medium ${vista === v ? "text-elegida" : "text-muted"}`}><Icono size={22} />{n}</button>;
   }
 }

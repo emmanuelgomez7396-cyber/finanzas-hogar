@@ -28,6 +28,13 @@ export function escribirMonto(t: string): string {
 }
 export const montoATexto = (n: number) => escribirMonto(String(n).replace(".", ","));
 
+/** Saludo según la hora en Colombia. */
+export function saludo(ahora = new Date()) {
+  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", hour: "numeric", hourCycle: "h23" }).format(ahora));
+  return h < 5 || h >= 19 ? "Buenas noches" : h < 12 ? "Buenos días" : "Buenas tardes";
+}
+export const fechaLarga = (f: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(utc(f)).replace(/^./, (c) => c.toUpperCase());
+
 /** Una celda de CSV que Excel no puede confundir con una fórmula. */
 export function celda(v: unknown): string {
   let s = String(v ?? "");

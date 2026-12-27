@@ -44,7 +44,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-3">
       {aviso && <p role="alert" className="text-over">{aviso}</p>}
       <section>
         <h2 className="text-lg font-semibold">Personas</h2>
@@ -78,7 +78,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
         <h2 className="text-lg font-semibold">Periodos</h2>
         <ul className="divide-y divide-line">{hogar.periodos.map((p) => <Fila key={p.id} titulo={`Desde el ${fechaCorta(p.inicio)} de ${p.inicio.slice(0, 4)}`} detalle={<>Empezó con <Dinero v={p.saldo_inicial} /></>} alTocar={() => setPeriodo(p)} />)}</ul>
       </section>
-      <button className="btn btn-2" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button>
+      <button className="btn vidrio" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button>
 
       {hoja === "correo" && <Correo alCerrar={listo} />}
       {hoja === "pasos" && <DosPasos alCerrar={() => setHoja(undefined)} listo={listo} />}

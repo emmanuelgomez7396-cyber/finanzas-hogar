@@ -6,7 +6,7 @@ import { pedir, supabase } from "@/lib/supabase";
 import type { Claras, FijoPeriodo, Hogar, Modo, Periodo, Presupuesto, Quien, Resumen } from "@/lib/tipos";
 import { falta, Fijos } from "./Fijos";
 import { Graficas } from "./Graficas";
-import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
+import { Campo, Contador, Dinero, Formulario, Hoja, Monto, Segmento } from "./ui";
 import { useDatos } from "./useDatos";
 
 type Props = { hogar: Hogar; version: number; periodo: Periodo; fin: string | null; antes: boolean; quien: Quien; anterior?: () => void; siguiente?: () => void; recargar: () => void; irA: (m: Modo) => void; irAAjustes: () => void };
@@ -28,11 +28,10 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
   const faltan = diasEntre(dia, f);
   const graficas = <Graficas {...{ hogar, version, quien }} desde={antes ? null : f} hasta={antes ? f : fin} />;
   return (
-    <div className="space-y-7">
-      <div role="group" aria-label="Qué ver" className="grid grid-cols-2 border-b border-line">
-        {([[false, "Resumen"], [true, "Gastos fijos"]] as const).map(([v, n]) => <button key={n} aria-pressed={enFijos === v} onClick={() => setEnFijos(v)} className={`-mb-px min-h-11 border-b-2 font-medium ${enFijos === v ? "border-home text-home" : "border-transparent text-muted"}`}>{n}</button>)}
-      </div>
-      <nav aria-label="Periodo" className="flex items-center justify-between">
+    <div className="space-y-3">
+      <div className="vidrio entra p-1.5">
+        <Segmento etiqueta="Qué ver" className="bg-soft" opciones={[[false, "Resumen"], [true, "Gastos fijos"]]} valor={enFijos} alCambiar={setEnFijos} />
+      <nav aria-label="Periodo" className="flex items-center justify-between px-2 pt-2 pb-1">
         <button className="-ml-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo anterior" disabled={!anterior} onClick={anterior}><ChevronLeft /></button>
         <p className="text-center text-sm text-muted">
           <span className="block font-semibold text-ink">{antes ? `Antes del ${fechaCorta(f)}` : `${fechaCorta(f)} a ${fin ? fechaCorta(sumarDias(fin, -1)) : "próximo pago"}`}</span>
@@ -40,30 +39,31 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
         </p>
         <button className="-mr-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo siguiente" disabled={!siguiente} onClick={siguiente}><ChevronRight /></button>
       </nav>
+      </div>
       {!enFijos && avisos?.silencio && (
-        <button onClick={irAAjustes} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-left">
+        <button onClick={irAAjustes} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 py-3 text-left">
           <CircleAlert className="shrink-0 text-warn" size={20} />
           <span className="flex-1"><span className="block font-semibold">Hace {avisos.silencio} días no llega nada de BBVA</span><span className="text-sm text-muted">Si usaste el banco en estos días, revisa la conexión.</span></span><ChevronRight size={20} />
         </button>
       )}
       {!enFijos && !!avisos && avisos.revisar === 0 && avisos.sinCategoria > 0 && (
-        <button onClick={() => irA("clasificar")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
+        <button onClick={() => irA("clasificar")} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 text-left">
           <CircleAlert className="shrink-0 text-home" size={20} />
           <span className="flex-1 font-semibold">{avisos.sinCategoria === 100 ? "100 o más" : avisos.sinCategoria} sin categoría</span><ChevronRight size={20} />
         </button>
       )}
       {!enFijos && !!avisos && avisos.revisar > 0 && (
-        <button onClick={() => irA("revisar")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
+        <button onClick={() => irA("revisar")} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 text-left">
           <CircleAlert className="shrink-0 text-home" size={20} />
           <span className="flex-1 font-semibold">{avisos.revisar === 100 ? "100 o más" : avisos.revisar} por revisar</span><ChevronRight size={20} />
         </button>
       )}
       {!enFijos && porPagar > 0 && !fin && (
-        <button onClick={() => { setEnFijos(true); scrollTo(0, 0); }} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 text-left">
+        <button onClick={() => { setEnFijos(true); scrollTo(0, 0); }} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 text-left">
           <span className="flex-1">Faltan <Dinero v={porPagar} className="font-semibold" /> de gastos fijos</span><ChevronRight size={20} />
         </button>
       )}
-      {enFijos ? (fijos ? <Fijos key={quien} {...{ hogar, periodo, fin, propios, recargar }} todos={fijos} /> : <p className={fallo ? "text-over" : "text-muted"}>{fallo ?? "Cargando…"}</p>)
+      {enFijos ? (fijos ? <Fijos key={quien} {...{ hogar, periodo, fin, propios, recargar }} todos={fijos} /> : <p className="p-4 font-medium">{fallo ?? "Cargando…"}</p>)
         : quien === "hogar" && !antes ? <DelHogar {...{ hogar, version, periodo, fin, recargar }} pendiente={porPagar}>{graficas}</DelHogar> : graficas}
     </div>
   );
@@ -83,7 +83,7 @@ function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children 
     return { r: resumen[0], presupuesto, claras, tarjeta };
   });
   if (error && !datos) return <p role="alert" className="p-6 text-over">{error}</p>;
-  if (!datos?.r) return <p className="p-6 text-muted">Cargando…</p>;
+  if (!datos?.r) return <p className="p-4 font-medium">Cargando…</p>;
   const { r, presupuesto, claras, tarjeta } = datos;
   const dia = hoy();
   const abierto = !fin;
@@ -94,10 +94,10 @@ function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children 
   const color = (id: string) => (hogar.miembros.findIndex((m) => m.user_id === id) === 0 ? "bg-p1" : "bg-p2");
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-3">
       <section>
         <h2 className="text-muted">{abierto ? "Queda del hogar" : r.queda < 0 ? "Faltó" : "Sobró"}</h2>
-        <Dinero v={abierto ? r.queda : Math.abs(r.queda)} className={`block text-[2.75rem] font-semibold leading-tight ${r.queda < 0 ? "text-over" : ""}`} />
+        <Contador v={abierto ? r.queda : Math.abs(r.queda)} className={`block text-[2.75rem] font-semibold leading-tight ${r.queda < 0 ? "text-over" : ""}`} />
         <dl className="mt-3 divide-y divide-line border-y border-line">
           {([["Tenían al empezar", r.saldo_inicial], ["Entró", r.entro], ["Salió", -r.salio], ["Ahorro", -r.ahorrado]] as const).map(([n, v]) => (
             <div key={n} className="flex justify-between py-2"><dt className="text-muted">{n}</dt><dd className="font-medium"><Dinero v={v || 0} /></dd></div>
@@ -126,7 +126,7 @@ function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children 
                 </div>
                 {estado ? (
                   <div className="relative mt-2 h-2.5" role="img" aria-label={`${uso} % usado`}>
-                    <div className="h-full overflow-hidden rounded-full bg-line"><div className={`h-full rounded-full ${estado[2]}`} style={{ width: `${Math.min(uso!, 100)}%` }} /></div>
+                    <div className="h-full overflow-hidden rounded-full bg-line"><div className={`crece-x h-full rounded-full ${estado[2]}`} style={{ width: `${Math.min(uso!, 100)}%` }} /></div>
                     {abierto && !futuro && <span className="absolute -inset-y-1 w-0.5 bg-ink" style={{ left: `${pace.parte * 100}%` }} />}
                   </div>
                 ) : <p className="text-sm text-muted">Sin tope</p>}

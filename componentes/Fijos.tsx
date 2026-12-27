@@ -5,7 +5,7 @@ import { diasEntre, fechaCorta, fechaDePago, hoy, leerMonto, montoATexto } from 
 import { pedir, supabase } from "@/lib/supabase";
 import type { Fijo, FijoPeriodo, Hogar, Periodo } from "@/lib/tipos";
 import { FormMovimiento } from "./FormMovimiento";
-import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
+import { Campo, Contador, Dinero, Formulario, Hoja, Monto } from "./ui";
 
 const suma = (fs: FijoPeriodo[], de: (f: FijoPeriodo) => number) => fs.reduce((t, f) => t + de(f), 0);
 export const falta = (fs: FijoPeriodo[]) => suma(fs, (f) => (f.pagado > 0 ? 0 : f.monto));
@@ -46,7 +46,7 @@ export function Fijos({ hogar, todos, propios, periodo, fin, recargar }: { hogar
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-3">
       <section>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">{propios ? "Mis gastos fijos" : "Gastos fijos del hogar"}</h2>
@@ -59,8 +59,8 @@ export function Fijos({ hogar, todos, propios, periodo, fin, recargar }: { hogar
           </>
         ) : (
           <>
-            <Dinero v={total} className="block text-[2.75rem] font-semibold leading-tight" />
-            <div role="img" aria-label={`${Math.round((pagado / total) * 100)} % pagado`} className="mt-3 h-2.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-home" style={{ width: `${(pagado / total) * 100}%` }} /></div>
+            <Contador v={total} className="block text-[2.75rem] font-semibold leading-tight" />
+            <div role="img" aria-label={`${Math.round((pagado / total) * 100)} % pagado`} className="mt-3 h-2.5 overflow-hidden rounded-full bg-line"><div className="crece-x h-full rounded-full bg-home" style={{ width: `${(pagado / total) * 100}%` }} /></div>
             <dl className="mt-3 grid grid-cols-2 gap-4">
               <div><dt className="text-sm text-muted">Pagado</dt><dd><Dinero v={pagado} className="font-semibold" /></dd></div>
               <div className="text-right"><dt className="text-sm text-muted">Falta</dt><dd><Dinero v={pendiente} className="font-semibold" /></dd></div>

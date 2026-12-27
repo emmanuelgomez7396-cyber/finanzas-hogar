@@ -24,7 +24,7 @@ export function Plan({ hogar, version, periodo, recargar }: { hogar: Hogar; vers
   const deudas = [...hogar.deudas].sort((a, b) => (b.tasa_ea ?? -1) - (a.tasa_ea ?? -1));
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-3">
       {error && <p role="alert" className="text-over">{error}</p>}
       <section>
         <Titulo accion="Nueva categoría" alTocar={() => setCat({})}>Topes por categoría</Titulo>
@@ -48,7 +48,7 @@ export function Plan({ hogar, version, periodo, recargar }: { hogar: Hogar; vers
             return (
               <li key={m.id}><button className="w-full py-1 text-left" onClick={() => setMeta(m)}>
                 <span className="flex justify-between gap-3"><span className="font-medium">{m.nombre}</span><span className="text-sm text-muted">{parte} %</span></span>
-                <span className="my-2 block h-2.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-home" style={{ width: `${parte}%` }} /></span>
+                <span className="my-2 block h-2.5 overflow-hidden rounded-full bg-line"><span className="crece-x block h-full rounded-full bg-home" style={{ width: `${parte}%` }} /></span>
                 <span className="text-sm text-muted"><Dinero v={van} /> de <Dinero v={m.objetivo} />{m.fecha_limite && `, para el ${fechaCorta(m.fecha_limite)} de ${m.fecha_limite.slice(0, 4)}`}</span>
               </button></li>
             );
