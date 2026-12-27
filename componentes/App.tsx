@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
 import { fechaLarga, hoy, saludo } from "@/lib/formato";
+import { limpiarEnlaceVencido, recuperando, terminarRecuperacion } from "@/lib/recuperacion";
 import { configurado, pedir, supabase } from "@/lib/supabase";
 import type { Hogar, Modo, Quien } from "@/lib/tipos";
-import { Bienvenida, Entrar, SegundoPaso } from "./Acceso";
+import { Bienvenida, Entrar, NuevaClave, SegundoPaso } from "./Acceso";
 import { FormMovimiento } from "./FormMovimiento";
 import { HogarTab } from "./HogarTab";
 import { Inicio, PrimerPeriodo } from "./Inicio";
@@ -19,10 +20,12 @@ const Centro = ({ children }: { children: React.ReactNode }) => <main className=
 export function App() {
   const [sesion, setSesion] = useState<Session | null>();
   const [segundo, setSegundo] = useState<boolean>();
+  const [claveNueva, setClaveNueva] = useState(recuperando);
   const usuario = sesion?.user.id;
   const token = sesion?.access_token;
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_, s) => { setSesion(s); if (!s) setSegundo(undefined); });
+    limpiarEnlaceVencido();
+    const { data } = supabase.auth.onAuthStateChange((_, s) => { setSesion(s); if (!s) { setSegundo(undefined); setClaveNueva(false); terminarRecuperacion(); } });
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -38,6 +41,7 @@ export function App() {
   if (!usuario) return <Entrar />;
   if (segundo === undefined) return <Centro>Cargando…</Centro>;
   if (segundo) return <SegundoPaso alPasar={() => setSegundo(false)} />;
+  if (claveNueva) return <NuevaClave correo={sesion?.user.email ?? ""} alCambiar={() => setClaveNueva(false)} />;
   return <Casa key={usuario} yo={usuario} />;
 }
 
