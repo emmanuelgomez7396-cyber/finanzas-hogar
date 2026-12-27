@@ -7,7 +7,6 @@ export const configurado = Boolean(url && clave);
 // La clave publicable puede ir en el navegador: los permisos los decide la base de datos.
 export const supabase = createClient(url || "http://sin-configurar.localhost", clave || "sin-configurar");
 export const URL_INGESTA = `${url}/functions/v1/finanzas-ingesta`;
-export const URL_COPIA = `${url}/functions/v1/finanzas-copia`;
 
 /** Devuelve los datos o lanza el error con un mensaje que se le pueda mostrar a la persona. */
 export async function pedir<T>(consulta: PromiseLike<{ data: T; error: { message: string; code?: string } | null }>): Promise<NonNullable<T>> {
