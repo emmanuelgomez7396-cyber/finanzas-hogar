@@ -1,5 +1,5 @@
 # Recorre la app como dos personas en dos iPhone. Necesita servidor.mjs y la app abierta en el puerto 3111.
-import re, sys
+import json, re, sys
 from playwright.sync_api import sync_playwright, expect
 D = sys.argv[1]; URL = "http://localhost:3111"
 with sync_playwright() as p:
@@ -74,6 +74,18 @@ with sync_playwright() as p:
     b.get_by_role("button", name="Cerrar").click(); b.evaluate("navigator.canShare=undefined")
     with b.expect_download() as d: b.get_by_role("button", name=re.compile("Exportar")).click()
     csv = open(d.value.path(), encoding="utf-8-sig").read(); assert "Mercado de la semana" in csv and "Regalo" not in csv
+    # Copia de seguridad: activar, guardar y recuperar un movimiento borrado
+    fila = b.get_by_role("button", name=re.compile("Copias de seguridad")); expect(fila).to_contain_text("Sin activar"); fila.click(); b.screenshot(path=f"{D}/16-copias.png"); b.get_by_role("button", name="Activar copia diaria").click(); b.get_by_role("button", name="Copiar código").click(); expect(b.get_by_text("Código copiado")).to_be_visible(); b.screenshot(path=f"{D}/17-codigo.png")
+    g = b.evaluate("navigator.clipboard.readText()"); assert "function configurar" in g and "function guardarCopia" in g and "finanzas-copia" in g; clave = re.search(r'COPIA_TOKEN: "([0-9a-f]{64})"', g)[1]
+    b.get_by_role("button", name="Cerrar").click(); expect(fila).to_contain_text("aún no hay ninguna copia")
+    api = "http://localhost:54321/rest/v1"; llave = {"apikey": "clave-servicio"}
+    copia = b.request.post(f"{api}/rpc/copia_de_clave", headers=llave, data={"p_clave": clave}).json(); assert b.request.post(f"{api}/rpc/confirmar_copia", headers=llave, data={"p_clave": clave}).json() is True
+    mio = next(m for m in copia["movimientos"] if m["user_id"] == copia["yo"]); assert not any(m["es_privado"] and m["user_id"] != copia["yo"] for m in copia["movimientos"])
+    assert b.request.delete(f"{api}/movimientos?id=eq.{mio['id']}", headers=llave).ok
+    tab(b, "Inicio"); tab(b, "Ajustes"); expect(fila).to_contain_text("Última copia el"); fila.click()
+    archivo = lambda t: b.locator("input[type=file]").set_input_files({"name": "finanzas.json", "mimeType": "application/json", "buffer": t.encode()})
+    archivo("hola"); expect(b.get_by_text("no es una copia de esta app")).to_be_visible(); archivo(json.dumps(copia)); expect(b.get_by_text("Por recuperar: 1 movimiento.")).to_be_visible(); b.screenshot(path=f"{D}/18-recuperar.png")
+    b.get_by_role("button", name="Recuperar", exact=True).click(); expect(b.get_by_text("Recuperado: 1 movimiento.")).to_be_visible(); archivo(json.dumps(copia)); expect(b.get_by_text("No falta nada")).to_be_visible(); b.get_by_role("button", name="Cerrar").click()
     # Día de pago
     a.context.clock.set_fixed_time("2027-01-26T15:00:00Z"); a.reload(); a.get_by_role("button", name="Me pagaron").click(); expect(a.get_by_text("de sobra")).to_be_visible()
     a.get_by_label("¿Cuánto te pagaron?").fill("4400000"); a.screenshot(path=f"{D}/4-pago.png"); a.get_by_role("button", name="Empezar periodo nuevo").click()

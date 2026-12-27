@@ -5,10 +5,19 @@ import { celda, fechaCorta, hoy, leerMonto, montoATexto } from "@/lib/formato";
 import { enlaceDeInvitacion } from "@/lib/invitacion";
 import { pedir, supabase, traducir, URL_INGESTA } from "@/lib/supabase";
 import type { Alerta, Cuenta, Hogar, Movimiento, Periodo } from "@/lib/tipos";
+import { Copias } from "./Copias";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
 import { useDatos } from "./useDatos";
 
 const CLASES: Record<Cuenta["clase"], string> = { debito: "Débito", credito: "Tarjeta de crédito", efectivo: "Efectivo", ahorro: "Ahorro" };
+type EstadoCopia = { creada_en: string; ultima_copia: string | null };
+/** Más de dos días sin copia quiere decir que dejó de hacerse. */
+const detalleCopia = (c?: EstadoCopia) => {
+  if (!c) return "Sin activar";
+  if (!c.ultima_copia) return <span className="text-over">Código creado, pero aún no hay ninguna copia</span>;
+  const texto = `Última copia el ${fechaCorta(hoy(new Date(c.ultima_copia)))}`;
+  return Date.now() - Date.parse(c.ultima_copia) > 2 * 864e5 ? <span className="text-over">{texto}. Dejó de hacerse.</span> : texto;
+};
 const Fila = ({ titulo, detalle, alTocar }: { titulo: string; detalle?: React.ReactNode; alTocar: () => void }) => (
   <li><button onClick={alTocar} className="flex min-h-14 w-full items-center gap-3 py-2 text-left"><span className="flex-1"><span className="block font-medium">{titulo}</span>{detalle && <span className="text-sm text-muted">{detalle}</span>}</span><ChevronRight size={18} className="text-muted" /></button></li>
 );
@@ -17,11 +26,11 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
   const [codigo, setCodigo] = useState("");
   const [cuenta, setCuenta] = useState<Partial<Cuenta>>();
   const [periodo, setPeriodo] = useState<Periodo>();
-  const [hoja, setHoja] = useState<"correo" | "pasos">();
+  const [hoja, setHoja] = useState<"correo" | "pasos" | "copias">();
   const [aviso, setAviso] = useState("");
   const { datos } = useDatos(String(version), async () => {
-    const [c, a, m, u] = await Promise.all([supabase.rpc("correo_conectado"), supabase.from("ingesta_alertas").select("*").eq("resuelta", false).order("creado_en", { ascending: false }).limit(20), supabase.auth.mfa.listFactors(), supabase.from("movimientos").select("creado_en").eq("user_id", hogar.yo).eq("fuente", "bbva").order("creado_en", { ascending: false }).limit(1)]);
-    return { correo: c.data as string | null, ultimo: u.data?.[0]?.creado_en as string | undefined, alertas: (a.data ?? []) as Alerta[], pasos: Boolean(m.data?.totp.length) };
+    const [c, a, m, u, k] = await Promise.all([supabase.rpc("correo_conectado"), supabase.from("ingesta_alertas").select("*").eq("resuelta", false).order("creado_en", { ascending: false }).limit(20), supabase.auth.mfa.listFactors(), supabase.from("movimientos").select("creado_en").eq("user_id", hogar.yo).eq("fuente", "bbva").order("creado_en", { ascending: false }).limit(1), supabase.rpc("estado_copia")]);
+    return { correo: c.data as string | null, ultimo: u.data?.[0]?.creado_en as string | undefined, alertas: (a.data ?? []) as Alerta[], pasos: Boolean(m.data?.totp.length), copia: k.data?.[0] as EstadoCopia | undefined };
   });
   const intentar = async (f: () => Promise<void>) => { setAviso(""); try { await f(); } catch (e) { setAviso((e as Error).message); } };
   const listo = () => { setCuenta(undefined); setPeriodo(undefined); setHoja(undefined); recargar(); };
@@ -65,6 +74,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
         <ul className="divide-y divide-line">
           <Fila titulo="Correos de BBVA" detalle={datos?.correo ? datos.ultimo ? `Último movimiento recibido el ${fechaCorta(hoy(new Date(datos.ultimo)))}` : `Clave creada el ${fechaCorta(hoy(new Date(datos.correo)))}. Aún no llega ningún movimiento.` : "Sin conectar. Los cobros no entran solos."} alTocar={() => setHoja("correo")} />
           <Fila titulo="Verificación en dos pasos" detalle={datos?.pasos ? "Activa" : "Sin activar"} alTocar={() => (datos?.pasos ? setAviso("La verificación en dos pasos ya está activa.") : setHoja("pasos"))} />
+          <Fila titulo="Copias de seguridad" detalle={datos && detalleCopia(datos.copia)} alTocar={() => setHoja("copias")} />
           <Fila titulo="Exportar mis datos" detalle="Archivo para Excel con lo que tú puedes ver" alTocar={() => intentar(exportar)} />
         </ul>
         {datos?.alertas.map((a) => <div key={a.id} className="mt-2 rounded-xl bg-soft p-3.5"><p className="font-medium">No se pudo leer un correo: {a.asunto_resumen}</p><p className="text-sm text-muted">Búscalo en Gmail con la etiqueta FinanzasRevisar y registra el movimiento a mano.</p><button className="mt-1 min-h-11 font-semibold text-home" onClick={() => intentar(async () => { await pedir(supabase.from("ingesta_alertas").update({ resuelta: true }).eq("id", a.id)); recargar(); })}>Ya lo registré</button></div>)}
@@ -81,6 +91,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
       <button className="btn vidrio" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button>
 
       {hoja === "correo" && <Correo alCerrar={listo} />}
+      {hoja === "copias" && <Copias activa={Boolean(datos?.copia)} listo={listo} />}
       {hoja === "pasos" && <DosPasos alCerrar={() => setHoja(undefined)} listo={listo} />}
       {cuenta && <HojaCuenta c={cuenta} alCerrar={() => setCuenta(undefined)} listo={listo} />}
       {periodo && <HojaPeriodo p={periodo} alCerrar={() => setPeriodo(undefined)} listo={listo} />}
