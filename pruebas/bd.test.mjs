@@ -198,3 +198,19 @@ test("categorías recordadas: la última del comercio, sin mostrar las privadas 
   await pon("Tienda", c1, true, 9);
   assert.deepEqual(await ver(), { tienda: c1 });
 });
+
+test("histórico: suma por mes calendario, sin traslados y sin mostrar lo privado del otro", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_reembolso,revisado) values
+    ('dic',70,'gasto','2026-12-31',true,false,true),('sueldo',1000,'ingreso','2027-01-31',false,false,true),('g',300,'gasto','2027-01-01',false,false,true),('p',50,'gasto','2027-01-31',true,false,false),
+    ('dev',30,'ingreso','2027-01-10',false,true,true),('a',200,'ahorro','2027-01-12',false,false,true),('t',999,'transferencia','2027-01-12',false,false,true),('feb',5,'gasto','2027-02-01',false,false,true)`);
+  const ver = async () => (await q(`select to_char(mes,'YYYY-MM') mes,privado,entro,gastos,ahorro,movimientos n,por_revisar r from resumen_por_mes() order by mes,privado`)).map((x) => [x.mes, x.privado, +x.entro, +x.gastos, +x.ahorro, x.n, x.r]);
+  const comun = [["2027-01", false, 1000, 270, 200, 5, 0], ["2027-02", false, 0, 5, 0, 1, 0]];
+  assert.deepEqual(await ver(), [["2026-12", true, 0, 70, 0, 1, 0], comun[0], ["2027-01", true, 0, 50, 0, 1, 1], comun[1]]);
+  await como(B);
+  assert.deepEqual(await ver(), comun);
+  await como(C);
+  assert.deepEqual(await ver(), []);
+  await db.exec("set role anon");
+  await assert.rejects(q("select * from resumen_por_mes()"), /permission denied/);
+});

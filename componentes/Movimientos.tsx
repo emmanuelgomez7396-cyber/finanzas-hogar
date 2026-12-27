@@ -10,6 +10,20 @@ import { useDatos } from "./useDatos";
 
 const signo = (m: Movimiento) => (m.tipo === "gasto" || m.tipo === "ahorro" ? -m.monto : m.monto);
 
+/** Un movimiento en una lista: qué fue, quién, su categoría y el monto. */
+export function Renglon({ hogar, m, alTocar }: { hogar: Hogar; m: Movimiento; alTocar: () => void }) {
+  const categoria = hogar.categorias.find((c) => c.id === m.categoria_id)?.nombre;
+  return (
+    <button onClick={alTocar} className="flex min-h-15 w-full items-center gap-3 py-2.5 text-left">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{m.descripcion}</span>
+        <span className="flex items-center gap-1.5 text-sm text-muted">{m.es_privado ? <Lock size={13} aria-label="Solo mío" /> : <House size={13} aria-label="Del hogar" />}{hogar.miembros.find((x) => x.user_id === m.user_id)?.nombre}{categoria ? `, ${categoria}` : m.tipo === "transferencia" ? ", traslado" : m.tipo === "gasto" ? ", sin categoría" : ""}</span>
+      </span>
+      <Dinero v={signo(m)} className={`shrink-0 font-semibold ${m.tipo === "ingreso" ? "text-ok" : m.tipo === "transferencia" ? "text-muted" : ""}`} />
+    </button>
+  );
+}
+
 const comercio = (m: Movimiento) => m.descripcion.trim().toLowerCase();
 
 function Categoria({ hogar, m, valor, sugerida, alCambiar }: { hogar: Hogar; m: Movimiento; valor: string; sugerida?: string; alCambiar: (c: string) => void }) {
@@ -50,7 +64,6 @@ export function Movimientos({ hogar, version, periodo, fin, antes, quien, recarg
     return { lista: await pedir(q) as Movimiento[], cerca: [] as Movimiento[], memoria: new Map<string, string>() };
   });
   const nombreCat = (id: string | null) => hogar.categorias.find((c) => c.id === id)?.nombre;
-  const persona = (id: string) => hogar.miembros.find((m) => m.user_id === id)?.nombre;
   const lista = (datos?.lista ?? []).filter((m) => modo !== "todos" || ((quien === "hogar" ? !m.es_privado : m.user_id === quien) && (!filtros.tipo || m.tipo === filtros.tipo) && (!filtros.categoria || m.categoria_id === filtros.categoria)));
 
   const elegida = (m: Movimiento) => elegidas[m.id] ?? m.categoria_id ?? datos?.memoria.get(comercio(m)) ?? "";
@@ -88,13 +101,7 @@ export function Movimientos({ hogar, version, periodo, fin, antes, quien, recarg
           return (
             <li key={m.id}>
               {lista[i - 1]?.fecha !== m.fecha && <h3 className="pt-4 text-sm font-semibold text-muted">{fechaCorta(m.fecha)}</h3>}
-              <button onClick={() => setEditando(revisar && m.tipo === "gasto" ? { ...m, categoria_id: elegida(m) || null } : m)} className="flex min-h-15 w-full items-center gap-3 py-2.5 text-left">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{m.descripcion}</span>
-                  <span className="flex items-center gap-1.5 text-sm text-muted">{m.es_privado ? <Lock size={13} aria-label="Solo mío" /> : <House size={13} aria-label="Del hogar" />}{persona(m.user_id)}{nombreCat(m.categoria_id) ? `, ${nombreCat(m.categoria_id)}` : m.tipo === "transferencia" ? ", traslado" : m.tipo === "gasto" ? ", sin categoría" : ""}</span>
-                </span>
-                <Dinero v={signo(m)} className={`shrink-0 font-semibold ${m.tipo === "ingreso" ? "text-ok" : m.tipo === "transferencia" ? "text-muted" : ""}`} />
-              </button>
+              <Renglon hogar={hogar} m={m} alTocar={() => setEditando(revisar && m.tipo === "gasto" ? { ...m, categoria_id: elegida(m) || null } : m)} />
               {doble && <p className="pb-2 text-sm font-medium text-warn">Posible duplicado: hay otro igual el {fechaCorta(doble.fecha)}, &ldquo;{doble.descripcion}&rdquo;.</p>}
               {clasificar && <Categoria hogar={hogar} m={m} valor="" sugerida={datos!.memoria.get(comercio(m))} alCambiar={(c) => c && ponerCategoria(m, c)} />}
               {revisar && m.tipo === "gasto" && <Categoria hogar={hogar} m={m} valor={elegida(m)} alCambiar={(c) => setElegidas({ ...elegidas, [m.id]: c })} />}
