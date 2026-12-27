@@ -8,6 +8,7 @@ Proyecto de Supabase propio, sin otras apps.
 
 - `supabase/migrations/`: toda la base de datos, con las 5 correcciones a la guía v2.
 - `supabase/functions/finanzas-ingesta/`: recibe los correos. Se publica con `verify_jwt = false` porque valida su propia clave.
+- `supabase/functions/finanzas-registro/`: crea las cuentas, solo con un código de un solo uso. También va con `verify_jwt = false`.
 - `.env.production`: dirección del proyecto y clave publicable. Las dos son públicas; los permisos los decide la base de datos.
 
 ## Usar y probar

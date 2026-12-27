@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { celda, fechaCorta, hoy, leerMonto, montoATexto } from "@/lib/formato";
+import { enlaceDeInvitacion } from "@/lib/invitacion";
 import { pedir, supabase, traducir, URL_INGESTA } from "@/lib/supabase";
 import type { Alerta, Cuenta, Hogar, Movimiento, Periodo } from "@/lib/tipos";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
@@ -49,7 +50,15 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
         <h2 className="text-lg font-semibold">Personas</h2>
         <ul className="divide-y divide-line">{hogar.miembros.map((m) => <li key={m.user_id} className="flex justify-between py-3"><span className="font-medium">{m.nombre}{m.user_id === hogar.yo && <span className="text-muted"> (tú)</span>}</span><span className="text-muted">{String(m.porcentaje).replace(".", ",")} % de los gastos</span></li>)}</ul>
         {hogar.miembros.length < 2 && !codigo && <button className="btn btn-1 mt-2" onClick={() => intentar(async () => setCodigo(await pedir(supabase.rpc("crear_invitacion")) as string))}>Invitar a mi pareja</button>}
-        {codigo && <div className="panel mt-2 p-4"><p className="text-sm text-muted">Compártelo solo con tu pareja. Sirve una vez, durante 24 horas, y no se vuelve a mostrar.</p><p className="my-3 select-all break-all text-lg font-semibold">{codigo}</p><button className="btn btn-2" onClick={() => navigator.clipboard.writeText(codigo).then(() => setAviso("Código copiado."), () => setAviso("No se pudo copiar. Mantén presionado el código."))}>Copiar código</button></div>}
+        {codigo && <div className="panel mt-2 p-4">
+          <p className="text-sm text-muted">Envía este enlace solo a tu pareja. Sirve una vez, durante 24 horas, y no se vuelve a mostrar.</p>
+          <p className="my-3 select-all break-all font-medium">{enlaceDeInvitacion(codigo)}</p>
+          <button className="btn btn-1" onClick={() => intentar(async () => {
+            const url = enlaceDeInvitacion(codigo);
+            if (navigator.share) { try { await navigator.share({ title: "Finanzas del hogar", url }); } catch (e) { if ((e as Error).name !== "AbortError") throw e; } return; }
+            await navigator.clipboard.writeText(url).then(() => setAviso("Enlace copiado."), () => setAviso("No se pudo copiar. Mantén presionado el enlace."));
+          })}>Enviar invitación</button>
+        </div>}
       </section>
       <section>
         <h2 className="text-lg font-semibold">Mi configuración</h2>

@@ -1,0 +1,26 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createClient } from "@supabase/supabase-js";
+const API = "http://127.0.0.1:54398", INICIAL = "0".repeat(32);
+let s;
+const pedir = async (correo, codigo, clave = "clave-de-prueba-123") => (await fetch(`${API}/functions/v1/finanzas-registro`, { method: "POST", body: JSON.stringify({ correo, clave, codigo }) })).json();
+before(async () => { s = spawn(process.execPath, ["pruebas/servidor.mjs"], { env: { ...process.env, PUERTO: "54398" }, stdio: "ignore" });
+  for (let i = 0; i < 80; i++) { try { await fetch(API + "/rest/v1/hogares"); break; } catch { await new Promise((r) => setTimeout(r, 250)); } } });
+after(() => s.kill());
+test("solo se registran dos personas, y solo con su código", async () => {
+  assert.match((await pedir("x@x.co", "")).error, /código/);
+  assert.match((await pedir("x@x.co", "1".repeat(32))).error, /código/);
+  assert.match((await pedir("a@x.co", INICIAL, "corta")).error, /contraseña/);
+  assert.match((await pedir("malo", INICIAL)).error, /correo/);
+  assert.deepEqual(await pedir("a@x.co", INICIAL), { tipo: "inicio" });
+  assert.match((await pedir("x@x.co", INICIAL)).error, /código/);
+  const a = createClient(API, "publica", { auth: { persistSession: false } });
+  assert.ifError((await a.auth.signInWithPassword({ email: "a@x.co", password: "clave-de-prueba-123" })).error);
+  assert.ifError((await a.rpc("crear_hogar", { p_hogar: "Casa", p_mi_nombre: "Uno" })).error);
+  const { data: inv } = await a.rpc("crear_invitacion");
+  assert.match((await a.rpc("tipo_de_codigo", { p_codigo: inv })).error.message, /permission denied/);
+  assert.match((await pedir("a@x.co", inv)).error, /ya tiene cuenta/);
+  assert.deepEqual(await pedir("b@x.co", inv), { tipo: "hogar" });
+  assert.match((await pedir("c@x.co", inv)).error, /dos cuentas/);
+});

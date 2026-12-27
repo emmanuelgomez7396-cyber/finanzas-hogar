@@ -1,5 +1,6 @@
 // Imita en local lo justo de Supabase (acceso y datos) sobre la base de prueba, con los permisos reales. Solo para pruebas.
 import http from "node:http";
+import { registerHooks } from "node:module";
 import { crearBase } from "./base.mjs";
 const db = await crearBase(true);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -8,8 +9,20 @@ const id = (x) => { if (!/^[a-z_]+$/.test(x)) throw new Error("nombre inválido"
 const sesion = (u) => { const exp = 4102444800; const user = { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, factors: [], app_metadata: {}, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" };
   return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal: "aal1", exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
 const OPS = { eq: "=", gte: ">=", lte: "<=", lt: "<", gt: ">" };
+// Código inicial de prueba y función real de registro.
+export const INICIAL = "0".repeat(32);
+await db.exec(`insert into privado.invitaciones(codigo_hash) values(sha256('${INICIAL}'))`);
+registerHooks({ resolve: (e, c, sig) => sig(e.replace(/^npm:(@supabase\/supabase-js)@2$/, "$1"), c) });
+let registro;
+const PUERTO = Number(process.env.PUERTO ?? 54321);
+globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: `http://127.0.0.1:${PUERTO}`, SUPABASE_SERVICE_ROLE_KEY: "clave-servicio" })[k] }, serve: (f) => { registro = f; } };
+await import("../supabase/functions/finanzas-registro/index.ts");
+async function registrar(req, res, t) {
+  const r = await registro(new Request("http://x", { method: req.method, headers: { "content-type": "application/json" }, body: req.method === "POST" ? t : undefined }));
+  res.writeHead(r.status, { ...Object.fromEntries(r.headers), "access-control-allow-origin": "*" }); res.end(await r.text());
+}
 let cola = Promise.resolve();
-http.createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { cola = cola.then(() => atender(req, res, t)); }); }).listen(Number(process.env.PUERTO ?? 54321));
+http.createServer((req, res) => { let t = ""; req.on("data", (d) => (t += d)); req.on("end", () => { if (req.url.endsWith("/finanzas-registro")) return registrar(req, res, t); cola = cola.then(() => atender(req, res, t)); }); }).listen(PUERTO);
 async function atender(req, res, texto) {
   const cab = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "*", "content-type": "application/json" };
   const fin = (c, o) => { res.writeHead(c, cab); res.end(c === 204 ? "" : JSON.stringify(o)); };
@@ -18,6 +31,12 @@ async function atender(req, res, texto) {
   try {
     if (url.pathname.startsWith("/auth/v1/")) {
       const r = url.pathname.slice(9);
+      if (r === "admin/users") {
+        if (req.headers.apikey !== "clave-servicio") return fin(403, { msg: "no" });
+        if (usuarios.has(cuerpo.email)) return fin(422, { code: "email_exists", error_code: "email_exists", msg: "existe" });
+        const u = { ...cuerpo, id: crypto.randomUUID() };
+        await db.exec(`reset role;insert into auth.users values('${u.id}',now())`); usuarios.set(u.email, u); return fin(200, sesion(u).user);
+      }
       if (r === "signup") { const u = { ...cuerpo, id: crypto.randomUUID() }; usuarios.set(u.email, u); await db.exec(`reset role;insert into auth.users values('${u.id}')`); return fin(200, sesion(u)); }
       if (r === "token") { const u = cuerpo.refresh_token ? [...usuarios.values()].find((x) => x.id === cuerpo.refresh_token) : usuarios.get(cuerpo.email); return u && (cuerpo.refresh_token || u.password === cuerpo.password) ? fin(200, sesion(u)) : fin(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }); }
       const sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub;

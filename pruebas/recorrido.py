@@ -5,12 +5,12 @@ D = sys.argv[1]; URL = "http://localhost:3111"
 with sync_playwright() as p:
     n = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-proxy-server"])
     errores = []
-    def tel(nombre):
+    def tel(nombre, enlace):
         c = n.new_context(viewport={"width": 440, "height": 956}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="es-CO", timezone_id="America/Bogota", permissions=["clipboard-read", "clipboard-write"])
         c.clock.set_fixed_time("2027-01-12T15:00:00Z")
         g = c.new_page(); g.on("pageerror", lambda e: errores.append(str(e))); g.on("console", lambda m: errores.append(m.text) if m.type == "error" else None)
         g.on("dialog", lambda d: d.accept())
-        g.goto(URL); g.get_by_role("button", name="Crear mi cuenta").click()
+        g.goto(enlace)
         g.get_by_label("Correo").fill(f"{nombre}@ejemplo.com"); g.get_by_label("Contraseña").fill("clave-de-prueba-123"); 
         if nombre == "p1": g.screenshot(path=f"{D}/0-entrar.png")
         g.get_by_role("button", name="Crear cuenta").click()
@@ -27,7 +27,7 @@ with sync_playwright() as p:
         if priv: g.get_by_role("button", name="Solo mío").click()
         if desc == "Mercado de la semana": g.screenshot(path=f"{D}/2-nuevo.png")
         g.get_by_role("button", name="Guardar").click(); expect(g.get_by_role("dialog")).to_have_count(0)
-    a = tel("p1")
+    a = tel("p1", URL + "/#codigo=" + "0" * 32)
     a.set_default_timeout(8000)
     a.get_by_label("Tu nombre").fill("Persona 1"); a.get_by_role("button", name="Crear hogar", exact=True).click()
     expect(a.get_by_text("Crea tu primer periodo")).to_be_visible()
@@ -37,7 +37,7 @@ with sync_playwright() as p:
     cod = a.locator(".select-all").inner_text()
     a.get_by_role("button", name="Agregar cuenta").click(); a.get_by_label("Nombre").fill("Tarjeta BBVA"); a.get_by_label("Clase").select_option("credito"); a.get_by_role("button", name="Guardar cuenta").click()
     expect(a.get_by_role("dialog")).to_have_count(0)
-    b = tel("p2"); b.get_by_role("button", name="Tengo un código").click(); b.get_by_label("Tu nombre").fill("Persona 2"); b.get_by_label("Código").fill(cod); b.get_by_role("button", name="Unirme", exact=True).click()
+    b = tel("p2", cod); b.get_by_label("Tu nombre").fill("Persona 2"); b.get_by_role("button", name="Unirme", exact=True).click()
     expect(b.get_by_text("Queda del hogar")).to_be_visible()
     tab(a, "Plan"); 
     for c, t in (("Mercado", "500000"), ("Transporte", "300000")):
