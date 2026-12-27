@@ -1,24 +1,31 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import { diasEntre, fechaCorta, hoy, leerMonto, ritmo, sumarDias } from "@/lib/formato";
 import { pedir, supabase } from "@/lib/supabase";
 import type { Claras, FijoPeriodo, Hogar, Movimiento, Periodo, Presupuesto, Quien, Resumen } from "@/lib/tipos";
-import { FormMovimiento } from "./FormMovimiento";
+import { falta, Fijos } from "./Fijos";
 import { Graficas } from "./Graficas";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
 import { useDatos } from "./useDatos";
 
-type Props = { hogar: Hogar; version: number; periodo: Periodo; fin: string | null; antes: boolean; quien: Quien; irAPlan: () => void; anterior?: () => void; siguiente?: () => void; recargar: () => void; irARevisar: () => void };
+type Props = { hogar: Hogar; version: number; periodo: Periodo; fin: string | null; antes: boolean; quien: Quien; anterior?: () => void; siguiente?: () => void; recargar: () => void; irARevisar: () => void };
 
-export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, siguiente, recargar, irARevisar, irAPlan }: Props) {
+export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, siguiente, recargar, irARevisar }: Props) {
   const f = periodo.inicio;
   const dia = hoy();
   const { datos: porRevisar = 0 } = useDatos(String(version), async () => (await pedir(supabase.from("movimientos").select("id").eq("user_id", hogar.yo).eq("revisado", false).limit(100)) as Pick<Movimiento, "id">[]).length);
+  const [enFijos, setEnFijos] = useState(false);
+  const { datos: fijos, error: fallo } = useDatos(`${version}|${f}`, () => pedir(supabase.rpc("fijos_del_periodo", { p_fecha: f })) as Promise<FijoPeriodo[]>);
+  const propios = quien !== "hogar";
+  const porPagar = falta((fijos ?? []).filter((x) => (x.dueno_id !== null) === propios));
   const faltan = diasEntre(dia, f);
   const graficas = <Graficas {...{ hogar, version, quien }} desde={antes ? null : f} hasta={antes ? f : fin} />;
   return (
     <div className="space-y-7">
+      <div role="group" aria-label="Qué ver" className="grid grid-cols-2 border-b border-line">
+        {([[false, "Resumen"], [true, "Gastos fijos"]] as const).map(([v, n]) => <button key={n} aria-pressed={enFijos === v} onClick={() => setEnFijos(v)} className={`-mb-px min-h-11 border-b-2 font-medium ${enFijos === v ? "border-home text-home" : "border-transparent text-muted"}`}>{n}</button>)}
+      </div>
       <nav aria-label="Periodo" className="flex items-center justify-between">
         <button className="-ml-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo anterior" disabled={!anterior} onClick={anterior}><ChevronLeft /></button>
         <p className="text-center text-sm text-muted">
@@ -27,42 +34,44 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
         </p>
         <button className="-mr-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo siguiente" disabled={!siguiente} onClick={siguiente}><ChevronRight /></button>
       </nav>
-      {porRevisar > 0 && (quien === "hogar" || quien === hogar.yo) && (
+      {!enFijos && porRevisar > 0 && (quien === "hogar" || quien === hogar.yo) && (
         <button onClick={irARevisar} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-soft px-4 text-left">
           <CircleAlert className="shrink-0 text-home" size={20} />
           <span className="flex-1 font-semibold">{porRevisar === 100 ? "100 o más" : porRevisar} por revisar</span><ChevronRight size={20} />
         </button>
       )}
-      {quien === "hogar" && !antes ? <DelHogar {...{ hogar, version, periodo, fin, recargar, irAPlan }}>{graficas}</DelHogar> : graficas}
+      {!enFijos && porPagar > 0 && !fin && (
+        <button onClick={() => { setEnFijos(true); scrollTo(0, 0); }} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 text-left">
+          <span className="flex-1">Faltan <Dinero v={porPagar} className="font-semibold" /> de gastos fijos</span><ChevronRight size={20} />
+        </button>
+      )}
+      {enFijos ? (fijos ? <Fijos key={quien} {...{ hogar, periodo, fin, propios, recargar }} todos={fijos} /> : <p className={fallo ? "text-over" : "text-muted"}>{fallo ?? "Cargando…"}</p>)
+        : quien === "hogar" && !antes ? <DelHogar {...{ hogar, version, periodo, fin, recargar }} pendiente={porPagar}>{graficas}</DelHogar> : graficas}
     </div>
   );
 }
 
-function DelHogar({ hogar, version, periodo, fin, recargar, irAPlan, children }: Pick<Props, "hogar" | "version" | "periodo" | "fin" | "recargar" | "irAPlan"> & { children: ReactNode }) {
-  const [pagarFijo, setPagarFijo] = useState<FijoPeriodo>();
+function DelHogar({ hogar, version, periodo, fin, recargar, pendiente, children }: Pick<Props, "hogar" | "version" | "periodo" | "fin" | "recargar"> & { pendiente: number; children: ReactNode }) {
   const [pagando, setPagando] = useState(false);
   const [saldando, setSaldando] = useState(false);
   const f = periodo.inicio;
   const { datos, error } = useDatos(`${version}|${f}`, async () => {
-    const [resumen, presupuesto, claras, tarjeta, fijos] = await Promise.all([
+    const [resumen, presupuesto, claras, tarjeta] = await Promise.all([
       pedir(supabase.rpc("resumen_del_periodo", { p_fecha: f })) as Promise<Resumen[]>,
       pedir(supabase.rpc("presupuesto_del_periodo", { p_fecha: f })) as Promise<Presupuesto[]>,
       pedir(supabase.rpc("cuentas_claras", { p_fecha: f })) as Promise<Claras[]>,
       supabase.rpc("tarjeta_por_pagar").then((r) => { if (r.error) throw new Error(r.error.message); return Number(r.data); }),
-      pedir(supabase.rpc("fijos_del_periodo", { p_fecha: f })) as Promise<FijoPeriodo[]>,
     ]);
-    return { r: resumen[0], presupuesto, claras, tarjeta, fijos };
+    return { r: resumen[0], presupuesto, claras, tarjeta };
   });
   if (error && !datos) return <p role="alert" className="p-6 text-over">{error}</p>;
   if (!datos?.r) return <p className="p-6 text-muted">Cargando…</p>;
-  const { r, presupuesto, claras, tarjeta, fijos } = datos;
+  const { r, presupuesto, claras, tarjeta } = datos;
   const dia = hoy();
   const abierto = !fin;
   const futuro = f > dia;
   const pace = ritmo(f, fin, dia);
   const barras = presupuesto.filter((p) => p.tope !== null);
-  const pendiente = fijos.reduce((t, x) => t + (x.pagado > 0 ? 0 : x.monto), 0);
-  const nombre = (id: string | null) => hogar.miembros.find((m) => m.user_id === id)?.nombre;
   const debe = claras.find((c) => c.diferencia < 0), recibe = claras.find((c) => c.diferencia > 0);
   const color = (id: string) => (hogar.miembros.findIndex((m) => m.user_id === id) === 0 ? "bg-p1" : "bg-p2");
 
@@ -83,22 +92,6 @@ function DelHogar({ hogar, version, periodo, fin, recargar, irAPlan, children }:
       {abierto && !futuro && <button className="btn btn-1" onClick={() => setPagando(true)}>Me pagaron</button>}
 
       {children}
-
-      <section>
-        <h2 className="mb-1 text-lg font-semibold">Gastos fijos</h2>
-        {fijos.length === 0 ? <><p className="mb-3 text-muted">Agrega lo que pagan entre los dos cada periodo y aquí ven qué falta.</p><button className="btn btn-2" onClick={irAPlan}>Agregar gastos fijos</button></>
-          : <p className="text-sm text-muted">{pendiente > 0 ? <>Faltan por pagar <Dinero v={pendiente} className="font-semibold text-ink" /></> : "Todos están pagados."}</p>}
-        <ul className="divide-y divide-line">
-          {fijos.map((x) => (
-            <li key={x.id} className="flex items-center gap-3 py-3">
-              <span className="min-w-0 flex-1"><span className="block font-medium">{x.nombre}</span><span className="text-sm text-muted">{x.pagado > 0 ? `Pagado por ${nombre(x.pagado_por) ?? "el hogar"}` : x.dia_pago ? `Se paga el ${x.dia_pago}` : "Sin día fijo"}</span></span>
-              <Dinero v={x.pagado > 0 ? x.pagado : x.monto} className="font-semibold" />
-              {x.pagado > 0 ? <span className="grid size-11 place-items-center text-ok"><Check size={20} aria-label="Pagado" /></span>
-                : !futuro && abierto && <button className="min-h-11 rounded-xl bg-soft px-3.5 text-sm font-semibold text-home" aria-label={`Pagar ${x.nombre}`} onClick={() => setPagarFijo(x)}>Pagar</button>}
-            </li>
-          ))}
-        </ul>
-      </section>
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Presupuesto</h2>
@@ -143,7 +136,6 @@ function DelHogar({ hogar, version, periodo, fin, recargar, irAPlan, children }:
           : <p className="mt-1 text-sm text-muted">Cuando {debe.nombre} te pague, lo registra desde su teléfono.</p>)}
       </section>
 
-      {pagarFijo && <FormMovimiento hogar={hogar} pagar={pagarFijo} alCerrar={() => setPagarFijo(undefined)} alGuardar={() => { setPagarFijo(undefined); recargar(); }} />}
       {pagando && <MePagaron queda={r.queda} minima={sumarDias(f, 1)} alCerrar={() => setPagando(false)} alGuardar={() => { setPagando(false); recargar(); }} />}
       {saldando && debe && recibe && (
         <Hoja titulo={`Pagarle a ${recibe.nombre}`} alCerrar={() => setSaldando(false)}>

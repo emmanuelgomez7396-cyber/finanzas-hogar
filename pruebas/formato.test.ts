@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { celda, cop, escribirMonto, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
+import { celda, cop, escribirMonto, fechaDePago, hoy, leerMonto, montoATexto, ritmo, sumarDias } from "../lib/formato.ts";
 
 test("montos: leer, escribir y mostrar", () => {
   assert.equal(leerMonto("12.900,50"), 12900.5);
@@ -23,3 +23,6 @@ test("ritmo del periodo", () => {
   assert.equal(ritmo("2027-01-01", "2027-01-26", "2027-03-01").parte, 1);
   assert.equal(sumarDias("2027-03-01", -1), "2027-02-28");
 });
+
+test("día de pago dentro del periodo", () =>
+  assert.deepEqual([fechaDePago("2027-01-26", 28), fechaDePago("2027-01-26", 5), fechaDePago("2027-02-10", 31), fechaDePago("2026-12-26", 5), fechaDePago("2027-01-31", 30)], ["2027-01-28", "2027-02-05", "2027-02-28", "2027-01-05", "2027-02-28"]));

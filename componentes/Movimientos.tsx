@@ -71,7 +71,7 @@ export function Movimientos({ hogar, version, periodo, fin, antes, quien, recarg
                 <div className="grid grid-cols-2 gap-2 pb-3">
                   <button className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-soft font-semibold text-home" onClick={() => confirmar(m, false)}><House size={16} />Del hogar</button>
                   <button className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-card font-medium" onClick={() => confirmar(m, true)}><Lock size={16} />Solo mío</button>
-                  {fijo && <button className="col-span-2 min-h-11 rounded-xl border border-line bg-card font-medium" onClick={() => confirmar(m, false, fijo)}>Es el gasto fijo {fijo.nombre}</button>}
+                  {fijo && <button className="col-span-2 min-h-11 rounded-xl border border-line bg-card font-medium" onClick={() => confirmar(m, fijo.dueno_id !== null, fijo)}>Es {fijo.dueno_id ? "mi gasto fijo" : "el gasto fijo del hogar"} {fijo.nombre}</button>}
                 </div>
               )}
             </li>

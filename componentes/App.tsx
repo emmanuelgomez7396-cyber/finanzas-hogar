@@ -107,7 +107,7 @@ function Casa({ yo }: { yo: string }) {
           </div>
         )}
         <main>
-          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} irAPlan={() => ir("plan")} anterior={mover(1)} siguiente={mover(-1)} irARevisar={() => { setRevisar(true); setVista("movimientos"); scrollTo(0, 0); }} /> : <PrimerPeriodo alGuardar={recargar} />)}
+          {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} anterior={mover(1)} siguiente={mover(-1)} irARevisar={() => { setRevisar(true); setVista("movimientos"); scrollTo(0, 0); }} /> : <PrimerPeriodo alGuardar={recargar} />)}
           {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, revisar, setRevisar }} quien={de} />}
           {vista === "plan" && <Plan {...{ hogar, version, periodo, recargar }} />}
           {vista === "ajustes" && <HogarTab {...{ hogar, version, recargar }} />}

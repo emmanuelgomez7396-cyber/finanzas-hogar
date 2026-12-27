@@ -146,7 +146,7 @@ test("gastos fijos: pendientes, pagados y solo como gasto compartido", async () 
   const estado = async (f) => (await q(`select pagado,pagado_por from fijos_del_periodo('${f}')`))[0];
   assert.equal(+(await estado("2027-01-10")).pagado, 0);
   await como(B);
-  await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('a',1,'gasto','2027-01-05',true,'${id}')`), /fijo_es_gasto/);
+  await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('a',1,'gasto','2027-01-05',true,'${id}')`), /no corresponde/);
   await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('Arriendo',1200000,'gasto','2027-01-05',false,'${id}')`);
   assert.deepEqual([+(await estado("2027-01-10")).pagado, (await estado("2027-01-10")).pagado_por, +(await estado("2027-01-27")).pagado], [1200000, B, 0]);
   await como(C);
@@ -164,4 +164,23 @@ test("gráficas: cada quien ve lo suyo y lo compartido, con reembolsos restados"
   assert.deepEqual(await suma(), [[false, 70]]);
   await db.exec("set role anon");
   await assert.rejects(q("select gastos_agrupados(null,null)"), /permission denied/);
+});
+
+test("gastos fijos propios: solo su dueño los ve, y el pago queda privado", async () => {
+  const { db, q, como } = await base();
+  const id = (await q(`insert into gastos_fijos(nombre,monto,dueno_id) values('Gimnasio',110000,'${A}') returning id`))[0].id;
+  const del = (await q(`insert into gastos_fijos(nombre,monto) values('Arriendo',1000) returning id`))[0].id;
+  const pago = (priv, f) => `insert into movimientos(descripcion,monto,tipo,fecha,es_privado,gasto_fijo_id) values('g',110000,'gasto','2027-01-05',${priv},'${f}')`;
+  await assert.rejects(q(pago(false, id)), /no corresponde/);
+  await db.exec(pago(true, id));
+  await assert.rejects(q(`update movimientos set es_privado=false`), /no corresponde/);
+  await assert.rejects(q(`update gastos_fijos set dueno_id=null`), /permission denied/);
+  await como(B);
+  assert.deepEqual((await q(`select nombre from fijos_del_periodo('2027-01-10')`)).map((x) => x.nombre), ["Arriendo"]);
+  await assert.rejects(q(pago(true, id)), /no corresponde/);
+  await assert.rejects(q(`insert into gastos_fijos(nombre,monto,dueno_id) values('x',1,'${A}')`), /row-level/);
+  await db.exec(`update gastos_fijos set monto=5; delete from gastos_fijos where id='${id}'; update gastos_fijos set nombre='Arriendo' where id='${del}'`);
+  await como(A);
+  assert.deepEqual((await q(`select nombre,monto,pagado from fijos_del_periodo('2027-01-10') order by nombre`)).map((x) => [x.nombre, +x.monto, +x.pagado]), [["Arriendo", 5, 0], ["Gimnasio", 110000, 110000]]);
+  assert.deepEqual(await res(q, "2027-01-10"), [0, 0, 0, 800000]);
 });

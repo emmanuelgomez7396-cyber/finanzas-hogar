@@ -12,7 +12,7 @@ export type Cuenta = { id: string; user_id: string; nombre: string; clase: "debi
 export type Periodo = { id: string; inicio: string; saldo_inicial: number };
 export type Meta = { id: string; nombre: string; objetivo: number; fecha_limite: string | null };
 export type Deuda = { id: string; nombre: string; monto_inicial: number; saldo_real: number | null; fecha_saldo: string | null; tasa_ea: number | null; cuota: number | null; dia_pago: number | null };
-export type Fijo = { id: string; nombre: string; monto: number; dia_pago: number | null; categoria_id: string | null };
+export type Fijo = { id: string; nombre: string; monto: number; dia_pago: number | null; categoria_id: string | null; /** null: del hogar. */ dueno_id: string | null };
 export type FijoPeriodo = Fijo & { pagado: number; pagado_por: string | null };
 export type GastoDia = { fecha: string; persona: string; categoria: string | null; privado: boolean; neto: number };
 /** De quién son los gastos que se miran: "hogar" (los compartidos) o mi id (todos los míos). */
