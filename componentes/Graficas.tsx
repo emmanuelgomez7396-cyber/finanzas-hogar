@@ -11,7 +11,7 @@ const corto = (n: number) => (n >= 1e6 ? `$${String(n / 1e6).replace(".", ",")} 
 const Punto = ({ color }: { color: string }) => <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
 
 /** Gastos de un rango: del hogar (por persona) o los míos (compartidos y privados). */
-export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar; version: number; quien: Quien; desde: string | null; hasta: string | null }) {
+export function Graficas({ hogar, version, quien, desde, hasta, alVer }: { hogar: Hogar; version: number; quien: Quien; desde: string | null; hasta: string | null; /** Abre los movimientos de una categoría. */ alVer?: (categoria: string) => void }) {
   const { datos, error } = useDatos(`${version}|${desde}|${hasta}`, () => pedir(supabase.rpc("gastos_agrupados", { p_desde: desde, p_hasta: hasta })) as Promise<GastoDia[]>);
   if (error && !datos) return <p role="alert" className="text-over">{error}</p>;
   if (!datos) return <p className="p-4 font-medium">Cargando…</p>;
@@ -52,7 +52,7 @@ export function Graficas({ hogar, version, quien, desde, hasta }: { hogar: Hogar
       </section>
       <section>
         <h2 className="mb-2 text-lg font-semibold">Por categoría</h2>
-        <Categorias filas={categorias} series={series} nombre={(id) => hogar.categorias.find((c) => c.id === id)?.nombre ?? "Sin categoría"} />
+        <Categorias filas={categorias} series={series} nombre={(id) => hogar.categorias.find((c) => c.id === id)?.nombre ?? "Sin categoría"} alVer={alVer} />
       </section>
       <PorDia key={`${quien}|${primero}|${final}`} {...porDia(gastos, series, primero, final)} series={series} />
     </div>
@@ -65,7 +65,7 @@ function Barra({ f, max, series }: { f: Fila; max: number; series: Serie[] }) {
   return <span aria-hidden className="crece-x mt-1.5 flex h-3 gap-0.5" style={{ width: `${Math.max((suma / max) * 100, 1)}%` }}>{vistas.map(({ s, v }) => <span key={s.nombre} className="h-full last:rounded-r" style={{ background: s.color, flexGrow: v, flexBasis: 0 }} />)}</span>;
 }
 
-function Categorias({ filas, series, nombre }: { filas: Fila[]; series: Serie[]; nombre: (id: string) => string }) {
+function Categorias({ filas, series, nombre, alVer }: { filas: Fila[]; series: Serie[]; nombre: (id: string) => string; alVer?: (categoria: string) => void }) {
   const [abierta, setAbierta] = useState<string>();
   const max = Math.max(...filas.map((f) => f.partes.reduce((t, v) => t + Math.max(v, 0), 0)), 1);
   return (
@@ -76,7 +76,8 @@ function Categorias({ filas, series, nombre }: { filas: Fila[]; series: Serie[];
             <span className="flex justify-between gap-3"><span className="font-medium">{nombre(f.clave)}</span><Dinero v={f.total} className="font-semibold" /></span>
             <Barra f={f} max={max} series={series} />
           </button>
-          {abierta === f.clave && <ul className="space-y-1 pb-2 text-sm">{series.map((s, i) => <li key={s.nombre} className="flex items-center gap-2"><Punto color={s.color} /><span className="flex-1 text-muted">{s.nombre}</span><Dinero v={f.partes[i]} /></li>)}</ul>}
+          {abierta === f.clave && <ul className="space-y-1 pb-2 text-sm">{series.map((s, i) => <li key={s.nombre} className="flex items-center gap-2"><Punto color={s.color} /><span className="flex-1 text-muted">{s.nombre}</span><Dinero v={f.partes[i]} /></li>)}
+            {alVer && <li><button className="min-h-11 font-semibold text-home" onClick={() => alVer(f.clave)}>Ver los movimientos</button></li>}</ul>}
         </li>
       ))}
     </ul>

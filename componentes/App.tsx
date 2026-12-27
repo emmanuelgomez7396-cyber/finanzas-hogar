@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
+import { CalendarDays, ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, Settings, Sun } from "lucide-react";
 import { fechaLarga, hoy, saludo } from "@/lib/formato";
 import { configurado, pedir, supabase } from "@/lib/supabase";
 import type { Hogar, Modo, Quien } from "@/lib/tipos";
 import { Bienvenida, Entrar, SegundoPaso } from "./Acceso";
 import { FormMovimiento } from "./FormMovimiento";
+import { Historico } from "./Historico";
 import { HogarTab } from "./HogarTab";
 import { Inicio, PrimerPeriodo } from "./Inicio";
 import { Movimientos } from "./Movimientos";
@@ -49,8 +50,8 @@ async function cargarHogar(yo: string): Promise<Hogar | null> {
   return { id: h.id, nombre: h.nombre, yo, miembros, categorias, cuentas, periodos, metas, deudas, fijos } as Hogar;
 }
 
-type Vista = "inicio" | "movimientos" | "plan" | "ajustes";
-const NAV: [Vista, string, typeof House][] = [["inicio", "Inicio", House], ["movimientos", "Movimientos", List], ["plan", "Plan", ChartNoAxesColumn], ["ajustes", "Ajustes", Settings]];
+type Vista = "inicio" | "movimientos" | "plan" | "historico" | "ajustes";
+const NAV: [Vista, string, typeof House][] = [["inicio", "Inicio", House], ["movimientos", "Movimientos", List], ["plan", "Plan", ChartNoAxesColumn], ["historico", "Histórico", CalendarDays]];
 const ANTES = "antes";
 const recordar = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -85,6 +86,7 @@ function Casa({ yo }: { yo: string }) {
   const periodo = ps[i] ?? ps.at(-1);
   const de = quien === yo ? yo : "hogar"; // Cada quien ve lo suyo y lo del hogar.
   const fin = i > 0 ? ps[i - 1].inicio : null;
+  const lugar = NAV.findIndex(([v]) => v === vista); // Ajustes no está en la barra: se abre con el botón de arriba.
   const ir = (v: Vista) => { setVista(v); if (v === "movimientos") setModo("todos"); scrollTo(0, 0); };
   const mover = (d: number) => (i + d >= 0 && i + d <= ps.length ? () => setVisto(ps[i + d]?.inicio ?? ANTES) : undefined);
 
@@ -93,28 +95,30 @@ function Casa({ yo }: { yo: string }) {
       <div className="mx-auto min-h-dvh max-w-lg px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]">
         <header className="flex min-h-18 items-center justify-between gap-3 py-3">
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{vista === "inicio" ? `${saludo()}, ${hogar.miembros.find((m) => m.user_id === yo)?.nombre ?? ""}` : NAV.find(([v]) => v === vista)![1]}</h1>
+            <h1 className="line-clamp-2 text-2xl font-semibold leading-tight tracking-tight">{vista === "inicio" ? `${saludo()}, ${hogar.miembros.find((m) => m.user_id === yo)?.nombre ?? ""}` : NAV[lugar]?.[1] ?? "Ajustes"}</h1>
             {vista === "inicio" && <p className="text-sm">{fechaLarga(hoy())}</p>}
           </div>
           <div className="vidrio flex shrink-0 !rounded-full text-ink">
             <button className="grid size-11 place-items-center rounded-full" aria-label={oculto ? "Mostrar montos" : "Ocultar montos"} onClick={() => { setOculto(!oculto); recordar("oculto", oculto ? "0" : "1"); }}>{oculto ? <EyeOff size={20} /> : <Eye size={20} />}</button>
             <button className="grid size-11 place-items-center rounded-full" aria-label={oscuro ? "Modo claro" : "Modo oscuro"} onClick={() => { const t = oscuro ? "light" : "dark"; document.documentElement.dataset.theme = t; recordar("tema", t); setOscuro(!oscuro); }}>{oscuro ? <Sun size={20} /> : <Moon size={20} />}</button>
+            <button className={`grid size-11 place-items-center rounded-full ${vista === "ajustes" ? "text-elegida" : ""}`} aria-label="Ajustes" aria-current={vista === "ajustes" ? "page" : undefined} onClick={() => ir("ajustes")}><Settings size={20} /></button>
           </div>
         </header>
         {error && <p role="alert" className="mb-3 text-sm text-over">{error}</p>}
-        {((vista === "inicio" && periodo) || (vista === "movimientos" && modo === "todos")) && (
+        {((vista === "inicio" && periodo) || (vista === "movimientos" && modo === "todos") || vista === "historico") && (
           <Segmento etiqueta="Vista" className="vidrio mb-3" opciones={[[yo, "Mis gastos"], ["hogar", "Hogar"]]} valor={de} alCambiar={(v) => { setQuien(v); recordar("quien", v); }} />
         )}
         <main className="vistas">
           {vista === "inicio" && (periodo ? <Inicio {...{ hogar, version, periodo, fin, antes, recargar }} quien={de} anterior={mover(1)} siguiente={mover(-1)} irA={(m) => { setModo(m); setVista("movimientos"); scrollTo(0, 0); }} irAAjustes={() => ir("ajustes")} /> : <PrimerPeriodo alGuardar={recargar} />)}
           {vista === "movimientos" && <Movimientos {...{ hogar, version, periodo, fin, antes, recargar, modo, setModo }} quien={de} />}
           {vista === "plan" && <Plan {...{ hogar, version, periodo, recargar }} />}
+          {vista === "historico" && <Historico {...{ hogar, version, recargar }} quien={de} />}
           {vista === "ajustes" && <HogarTab {...{ hogar, version, recargar }} />}
         </main>
       </div>
       <nav aria-label="Principal" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-3 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.5rem))]">
         <div className="vidrio denso pointer-events-auto relative mx-auto grid max-w-lg grid-cols-5 items-center !rounded-[1.9rem] p-1.5">
-          <span aria-hidden className="pastilla absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/5)] rounded-3xl" style={{ transform: `translateX(${[0, 1, 3, 4][NAV.findIndex(([v]) => v === vista)] * 100}%)` }} />
+          {lugar >= 0 && <span aria-hidden className="pastilla absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/5)] rounded-3xl" style={{ transform: `translateX(${[0, 1, 3, 4][lugar] * 100}%)` }} />}
           {NAV.slice(0, 2).map(boton)}
           <button aria-label="Nuevo movimiento" onClick={() => setNuevo(true)} className="mx-auto grid size-13 place-items-center rounded-full bg-home text-onhome shadow-lg shadow-home/35"><Plus size={26} /></button>
           {NAV.slice(2).map(boton)}
