@@ -21,7 +21,13 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
       pedir(mios().eq("fuente", "bbva").order("creado_en", { ascending: false })), pedir(supabase.rpc("correo_conectado")) as Promise<string | null>]);
     return { revisar: revisar.length, sinCategoria: sinCategoria.length, silencio: diasSinCorreos(clave, ultimo[0]?.creado_en, dia) };
   });
-  const [enFijos, setEnFijos] = useState(false);
+  const [sub, setSub] = useState<"resumen" | "mios" | "hogar">("resumen");
+  const [quienAntes, setQuienAntes] = useState(quien);
+  if (quienAntes !== quien) { setQuienAntes(quien); if (sub !== "resumen") setSub(quien === "hogar" ? "hogar" : "mios"); } // Al cambiar de vista, los fijos que se ven también cambian.
+  const enFijos = sub !== "resumen";
+  // Los fijos del primer periodo se preparan desde antes de que empiece.
+  const previo = antes && !enFijos;
+  const cierra = antes && enFijos ? hogar.periodos.at(-2)?.inicio ?? null : fin; // Los periodos vienen del más nuevo al más viejo.
   const { datos: fijos, error: fallo } = useDatos(`${version}|${f}`, () => pedir(supabase.rpc("fijos_del_periodo", { p_fecha: f })) as Promise<FijoPeriodo[]>);
   const propios = quien !== "hogar";
   const porPagar = falta((fijos ?? []).filter((x) => (x.dueno_id !== null) === propios));
@@ -30,14 +36,14 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
   return (
     <div className="space-y-3">
       <div className="vidrio entra p-1.5">
-        <Segmento etiqueta="Qué ver" className="bg-soft" opciones={[[false, "Resumen"], [true, "Gastos fijos"]]} valor={enFijos} alCambiar={setEnFijos} />
+        <Segmento etiqueta="Qué ver" className="bg-soft" opciones={propios ? [["resumen", "Resumen"], ["mios", "Mis fijos"], ["hogar", "Fijos hogar"]] : [["resumen", "Resumen"], ["hogar", "Fijos hogar"]]} valor={sub} alCambiar={setSub} />
       <nav aria-label="Periodo" className="flex items-center justify-between px-2 pt-2 pb-1">
-        <button className="-ml-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo anterior" disabled={!anterior} onClick={anterior}><ChevronLeft /></button>
+        <button className="-ml-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo anterior" disabled={!anterior || (antes && enFijos)} onClick={anterior}><ChevronLeft /></button>
         <p className="text-center text-sm text-muted">
-          <span className="block font-semibold text-ink">{antes ? `Antes del ${fechaCorta(f)}` : `${fechaCorta(f)} a ${fin ? fechaCorta(sumarDias(fin, -1)) : "próximo pago"}`}</span>
-          {antes ? "No entra en las cuentas del hogar" : faltan > 0 ? `Empieza en ${faltan} ${faltan === 1 ? "día" : "días"}` : !fin ? `Día ${diasEntre(f, dia) + 1}` : "Periodo cerrado"}
+          <span className="block font-semibold text-ink">{previo ? `Antes del ${fechaCorta(f)}` : `${fechaCorta(f)} a ${cierra ? fechaCorta(sumarDias(cierra, -1)) : "próximo pago"}`}</span>
+          {previo ? "No entra en las cuentas del hogar" : faltan > 0 ? `Empieza en ${faltan} ${faltan === 1 ? "día" : "días"}` : !cierra ? `Día ${diasEntre(f, dia) + 1}` : "Periodo cerrado"}
         </p>
-        <button className="-mr-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo siguiente" disabled={!siguiente} onClick={siguiente}><ChevronRight /></button>
+        <button className="-mr-2 grid size-11 place-items-center rounded-full disabled:opacity-20" aria-label="Periodo siguiente" disabled={!siguiente || (antes && enFijos && faltan > 0)} onClick={siguiente}><ChevronRight /></button>
       </nav>
       </div>
       {!enFijos && avisos?.silencio && (
@@ -59,11 +65,11 @@ export function Inicio({ hogar, version, periodo, fin, antes, quien, anterior, s
         </button>
       )}
       {!enFijos && porPagar > 0 && !fin && (
-        <button onClick={() => { setEnFijos(true); scrollTo(0, 0); }} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 text-left">
+        <button onClick={() => { setSub(propios ? "mios" : "hogar"); scrollTo(0, 0); }} className="flex min-h-14 w-full items-center gap-3 vidrio entra px-4 text-left">
           <span className="flex-1">Faltan <Dinero v={porPagar} className="font-semibold" /> de gastos fijos</span><ChevronRight size={20} />
         </button>
       )}
-      {enFijos ? (fijos ? <Fijos key={quien} {...{ hogar, periodo, fin, propios, recargar }} todos={fijos} /> : <p className="p-4 font-medium">{fallo ?? "Cargando…"}</p>)
+      {enFijos ? (fijos ? <Fijos key={sub} {...{ hogar, version, periodo, recargar }} fin={cierra} propios={sub === "mios"} todos={fijos} /> : <p className="p-4 font-medium">{fallo ?? "Cargando…"}</p>)
         : quien === "hogar" && !antes ? <DelHogar {...{ hogar, version, periodo, fin, recargar }} pendiente={porPagar}>{graficas}</DelHogar> : graficas}
     </div>
   );
