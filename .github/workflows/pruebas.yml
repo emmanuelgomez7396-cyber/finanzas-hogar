@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  public: # Al hacer público el repositorio, se publica.
 permissions:
   contents: read
 jobs:
@@ -24,7 +25,8 @@ jobs:
   publicar:
     # Publica en Vercel solo si pasan las pruebas y existe el secreto VERCEL_TOKEN.
     needs: pruebas
-    if: github.event_name != 'pull_request'
+    # Vercel gratis no publica desde repositorios privados.
+    if: github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
