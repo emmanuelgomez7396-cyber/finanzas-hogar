@@ -57,16 +57,17 @@ test("del correo a la app, para los dos", async () => {
   await ok(b.rpc("crear_clave_ingesta", { p_nombres: ["ANA EJEMPLO"] }));
   const correos = [
     correo("c1", banco, "Compra Exitosa", cuerpoCompra("12,900.00")),
+    correo("c6", banco, "Compra Exitosa", "Detalles de la operación:\n\n   - *Tarjeta terminada en:* *0773\n   - *Fecha de la operación:* 2027-01-07\n   - *Establecimiento:* Tiendas ara\n   - *Valor:* $10,240.00\n   - *Hora:* 10:45\n"),
     correo("c2", breb, "Tu envío con llave fue exitoso", envio("ANA EJEMPLO")),
     correo("c3", banco, "Compra Exitosa", "formato nuevo del banco"),
     correo("c4", banco, "Compra Exitosa", cuerpoCompra("99,000.00"), "mx.google.com; dmarc=fail header.from=bbvanet.com.co"),
     correo("c5", banco, "Compra No Exitosa", cuerpoCompra("5,000.00")),
   ];
   const et = await gmail(kA, correos);
-  assert.deepEqual(et, { c1: "FinanzasOK", c2: "FinanzasOK", c3: "FinanzasRevisar", c4: "FinanzasRevisar" });
+  assert.deepEqual(et, { c1: "FinanzasOK", c6: "FinanzasOK", c2: "FinanzasOK", c3: "FinanzasRevisar", c4: "FinanzasRevisar" });
   await gmail(kA, correos); // La segunda vez no duplica nada.
   const m = await ok(a.from("movimientos").select("*").order("fecha"));
-  assert.deepEqual(m.map((x) => [x.descripcion, x.monto, x.tipo, x.es_privado, x.revisado]), [["Tienda", 12900, "gasto", true, false], ["ANA EJEMPLO", 28900, "transferencia", true, false]]);
+  assert.deepEqual(m.map((x) => [x.descripcion, x.monto, x.tipo, x.es_privado, x.revisado]), [["Tienda", 12900, "gasto", true, false], ["ANA EJEMPLO", 28900, "transferencia", true, false], ["Tiendas ara", 10240, "gasto", true, false]]);
   assert.equal((await ok(a.from("ingesta_alertas").select("*"))).length, 1);
   assert.equal((await ok(b.from("movimientos").select("*"))).length, 0);
   assert.equal((await ok(b.from("ingesta_alertas").select("*"))).length, 0);

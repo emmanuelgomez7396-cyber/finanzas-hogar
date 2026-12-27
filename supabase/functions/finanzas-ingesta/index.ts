@@ -66,9 +66,18 @@ Deno.serve(async (req) => {
       return new Response("Error al guardar", { status: 500 });
     }
     nuevos = data.length;
+    // Si antes no se pudo leer y ahora sí, el aviso sobra.
+    await supabase.from("ingesta_alertas").update({ resuelta: true })
+      .eq("user_id", persona.user_id).in("ref_externa", validos.map((m) => m.ref_externa));
   }
 
   if (noLeidos.length > 0) {
+    // Deja la forma del texto en los registros, sin letras ni números reales.
+    for (const c of noLeidos) {
+      const t = c.body.replace(/\s+/g, " ");
+      const i = Math.max(0, t.search(/fecha|realizaste|valor/i));
+      console.warn("Correo no leído:", t.slice(i, i + 200).replace(/\d/g, "9").replace(/\p{L}/gu, "x"));
+    }
     const alertas = noLeidos.map((c) => ({
       hogar_id: persona.hogar_id,
       user_id: persona.user_id,

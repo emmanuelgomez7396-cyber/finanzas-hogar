@@ -40,9 +40,10 @@ export function leerCorreo(c: Correo, nombresHogar: string[] = []): Movimiento |
       ? { descripcion: descripcion.trim().slice(0, 180), monto, tipo, fecha, ref_externa: c.id }
       : null;
 
+  // Gmail convierte la lista del correo en renglones con guion: "- Establecimiento: ...".
   if (de === BANCO && asunto === "compra exitosa") {
     const m = t.match(
-      /Fecha de la operación: (\d{4}-\d{2}-\d{2}) Establecimiento: (.+?) Valor: \$ ?([\d,]+(?:\.\d{2})?) Hora:/i,
+      /Fecha de la operación: ?(\d{4}-\d{2}-\d{2})(?: -)? Establecimiento: ?(.+?)(?: -)? Valor: ?\$ ?([\d,]+(?:\.\d{2})?)(?: -)? Hora:/i,
     );
     return m ? crear(m[2], miles(m[3]), m[1]) : null;
   }
