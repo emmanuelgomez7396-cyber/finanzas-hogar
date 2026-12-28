@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { codigoDelEnlace, recordarCodigo } from "@/lib/invitacion";
+import { enlaceVencido, terminarRecuperacion } from "@/lib/recuperacion";
 import { pedir, supabase, traducir } from "@/lib/supabase";
 import { Campo, Formulario } from "./ui";
 
@@ -20,6 +21,7 @@ export function Entrar() {
   const [codigo, setCodigo] = useState(enlace);
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
+  const [olvido, setOlvido] = useState(false);
   async function guardar() {
     if (nueva) {
       const { data, error } = await supabase.functions.invoke<{ tipo?: string; error?: string }>("finanzas-registro", { body: { correo, clave, codigo } });
@@ -31,14 +33,61 @@ export function Entrar() {
     const { error } = await supabase.auth.signInWithPassword({ email: correo.trim(), password: clave });
     if (error) throw new Error(traducir(error.message));
   }
+  if (olvido) return <Olvido correo={correo} setCorreo={setCorreo} alVolver={() => setOlvido(false)} />;
   return (
     <Marco titulo="Finanzas del hogar" texto={nueva && enlace ? "Te invitaron. Crea tu cuenta para entrar." : "Los gastos de los dos, las cuentas claras y cuánto queda hasta el próximo pago."}>
       <Formulario boton={nueva ? "Crear cuenta" : "Entrar"} alGuardar={guardar}
-        pie={<button type="button" className="min-h-11 w-full text-home" onClick={() => setNueva(!nueva)}>{nueva ? "Ya tengo cuenta" : "Tengo una invitación"}</button>}>
+        pie={<>
+          {!nueva && <button type="button" className="min-h-11 w-full text-home" onClick={() => setOlvido(true)}>Olvidé mi contraseña</button>}
+          <button type="button" className="min-h-11 w-full text-home" onClick={() => setNueva(!nueva)}>{nueva ? "Ya tengo cuenta" : "Tengo una invitación"}</button>
+        </>}>
+        {enlaceVencido && !nueva && <p role="alert" className="text-sm font-medium text-over">El enlace venció o ya se usó. Pide otro con &ldquo;Olvidé mi contraseña&rdquo;.</p>}
         {nueva && !enlace && <Campo etiqueta="Código de invitación"><input className="campo" autoCapitalize="none" autoCorrect="off" required value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Campo>}
         <Campo etiqueta="Correo"><input className="campo" type="email" autoComplete="username" required value={correo} onChange={(e) => setCorreo(e.target.value)} /></Campo>
-        <Campo etiqueta="Contraseña" ayuda={nueva ? "Mínimo 12 caracteres. Guárdala en tu iPhone: la app no tiene cómo recuperarla." : undefined}>
+        <Campo etiqueta="Contraseña" ayuda={nueva ? "Mínimo 12 caracteres. Guárdala en tu iPhone." : undefined}>
           <input className="campo" type="password" autoComplete={nueva ? "new-password" : "current-password"} minLength={nueva ? 12 : undefined} maxLength={72} required value={clave} onChange={(e) => setClave(e.target.value)} />
+        </Campo>
+      </Formulario>
+    </Marco>
+  );
+}
+
+function Olvido({ correo, setCorreo, alVolver }: { correo: string; setCorreo: (v: string) => void; alVolver: () => void }) {
+  const [enviado, setEnviado] = useState(false);
+  const volver = <button type="button" className="min-h-11 w-full text-home" onClick={alVolver}>Volver</button>;
+  // No dice si el correo tiene cuenta, para no revelarlo.
+  if (enviado) return (
+    <Marco titulo="Revisa tu correo" texto="Si ese correo tiene cuenta, te llega un enlace para poner una contraseña nueva. Sirve una sola vez y vence pronto. Si no lo ves, busca en Spam.">{volver}</Marco>
+  );
+  return (
+    <Marco titulo="Recuperar contraseña" texto="Te enviamos un enlace al correo de tu cuenta. También vas a necesitar el código de tu app de códigos.">
+      <Formulario boton="Enviar enlace" pie={volver} alGuardar={async () => {
+        const { error } = await supabase.auth.resetPasswordForEmail(correo.trim(), { redirectTo: location.origin });
+        if (error) throw new Error(traducir(error.message));
+        setEnviado(true);
+      }}>
+        <Campo etiqueta="Correo"><input className="campo" type="email" autoComplete="username" required value={correo} onChange={(e) => setCorreo(e.target.value)} /></Campo>
+      </Formulario>
+    </Marco>
+  );
+}
+
+/** Último paso de la recuperación. Supabase rechaza el cambio si falta el segundo paso. */
+export function NuevaClave({ correo, alCambiar }: { correo: string; alCambiar: () => void }) {
+  const [clave, setClave] = useState("");
+  return (
+    <Marco titulo="Contraseña nueva" texto="Al guardarla se cierra la sesión en tus otros dispositivos.">
+      <Formulario boton="Guardar contraseña" alGuardar={async () => {
+        const { error } = await supabase.auth.updateUser({ password: clave });
+        if (error) throw new Error(traducir(error.message));
+        terminarRecuperacion();
+        alCambiar();
+      }}
+        pie={<button type="button" className="min-h-11 w-full text-home" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir sin cambiarla</button>}>
+        {/* El celular usa el correo para guardar la contraseña en la cuenta correcta. */}
+        <Campo etiqueta="Correo"><input className="campo" type="email" autoComplete="username" readOnly value={correo} /></Campo>
+        <Campo etiqueta="Contraseña nueva" ayuda="Mínimo 12 caracteres. Guárdala en tu iPhone.">
+          <input className="campo" type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={clave} onChange={(e) => setClave(e.target.value)} />
         </Campo>
       </Formulario>
     </Marco>
