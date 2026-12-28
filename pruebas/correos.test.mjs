@@ -41,3 +41,7 @@ test("falso: dirección de BBVA escrita en el nombre del remitente", () => {
   assert.deepEqual(r.enviados.map((e) => leerCorreo(e)).filter(Boolean), []);
   assert.equal(leerCorreo({ id: "f", from, subject: "Compra Exitosa", body: cuerpo }), null);
 });
+test("falso: un dmarc=pass escrito entre comillas no cuenta", () => {
+  const r = correr([{ id: "f", auth: 'mx.google.com; spf=pass smtp.mailfrom="a; dmarc=pass header.from=bbvanet.com.co"@estafa.com; dmarc=fail header.from=bbvanet.com.co' }]);
+  assert.deepEqual([r.ids, r.etiquetas], [[], [["f", "FinanzasRevisar"]]]);
+});
