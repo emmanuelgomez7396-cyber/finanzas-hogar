@@ -52,7 +52,7 @@ with sync_playwright() as p:
     expect(a.get_by_text("Tarjeta por pagar: $300.000")).to_be_visible()
     a.screenshot(path=f"{D}/1-inicio.png", full_page=True)
     tab(b, "Movimientos"); expect(b.get_by_text("Mercado de la semana")).to_be_visible(); expect(b.get_by_text("Regalo sorpresa")).to_have_count(0)
-    b.get_by_text("Mercado de la semana").click(); expect(b.get_by_role("button", name="Borrar movimiento")).to_have_count(0); expect(b.get_by_role("button", name="Solo mío")).to_have_count(0); b.get_by_role("button", name="Cerrar").click()
+    b.get_by_text("Mercado de la semana").click(); expect(b.get_by_role("button", name="Borrar movimiento")).to_have_count(0); expect(b.get_by_role("button", name="Solo mío")).to_have_count(0); b.get_by_role("button", name="Cerrar", exact=True).click()
     tab(b, "Inicio"); b.get_by_role("button", name="Ya le pagué a Persona 1").click(); b.get_by_role("button", name="Registrar pago").click()
     expect(b.get_by_text("A mano")).to_have_count(2); expect(b.get_by_text("$300.000").first).to_be_visible()
     # Vistas: hogar, y lo mío (con lo privado)
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     # Correo y exportación
     tab(b, "Ajustes"); b.get_by_role("button", name=re.compile("Correos de BBVA")).click(); b.get_by_label("Tu nombre como sale").fill("ANA EJEMPLO"); b.get_by_role("button", name="Crear mi clave").click(); b.get_by_role("button", name="Copiar código").click(); expect(b.get_by_text("Código copiado")).to_be_visible()
     g = b.evaluate("navigator.clipboard.readText()"); assert "function configurar" in g and "function enviarMovimientos" in g and re.search(r'INGESTA_TOKEN: "[0-9a-f]{64}"', g); open(f"{D}/guion.js", "w").write(g)
-    b.get_by_role("button", name="Cerrar").click(); b.evaluate("navigator.canShare=undefined")
+    b.get_by_role("button", name="Cerrar", exact=True).click(); b.evaluate("navigator.canShare=undefined")
     with b.expect_download() as d: b.get_by_role("button", name=re.compile("Exportar")).click()
     csv = open(d.value.path(), encoding="utf-8-sig").read(); assert "Mercado de la semana" in csv and "Regalo" not in csv
     # Día de pago
@@ -147,5 +147,16 @@ with sync_playwright() as p:
         ver(b, vista)
         if b.get_by_role("button", name="Buscar y filtrar").count(): b.get_by_role("button", name="Buscar y filtrar").click()
         for t in ("Regalo", "Curso privado"): b.get_by_label("Buscar por nombre").fill(t); expect(b.get_by_text("Ningún movimiento cumple")).to_be_visible()
+    # Seguridad: contraseña, otros dispositivos y desconectar el correo
+    tab(a, "Ajustes"); a.get_by_role("button", name="Contraseña Cambiarla").click(); hoja = a.get_by_role("dialog")
+    def cambiar(actual, nueva, otra): hoja.get_by_label("Contraseña actual").fill(actual); hoja.get_by_label("Contraseña nueva", exact=False).first.fill(nueva); hoja.get_by_label("Repite la contraseña nueva").fill(otra); hoja.get_by_role("button", name="Cambiar contraseña").click()
+    cambiar("clave-de-prueba-123", "clave-nueva-456789", "clave-nueva-000000"); expect(hoja.get_by_text("no coinciden")).to_be_visible(); a.screenshot(path=f"{D}/25-clave.png")
+    previos = len(errores); cambiar("otra-equivocada-1", "clave-nueva-456789", "clave-nueva-456789"); expect(hoja.get_by_text("La contraseña actual no es correcta")).to_be_visible(); del errores[previos:]
+    with a.expect_request(re.compile("logout.scope=others")): cambiar("clave-de-prueba-123", "clave-nueva-456789", "clave-nueva-456789")
+    expect(a.get_by_text("Contraseña cambiada")).to_be_visible(); expect(a.get_by_role("dialog")).to_have_count(0)
+    with a.expect_request(re.compile("logout.scope=others")): a.get_by_role("button", name="Cerrar sesión en otros").click()
+    expect(a.get_by_text("Los otros dispositivos ya no pueden")).to_be_visible(); a.screenshot(path=f"{D}/26-ajustes.png", full_page=True)
+    tab(b, "Ajustes"); b.get_by_role("button", name="Correos de BBVA").click(); b.screenshot(path=f"{D}/27-correo.png"); b.get_by_role("button", name="Desconectar correos").click(); expect(b.get_by_text("Sin conectar")).to_be_visible()
+    a.get_by_role("button", name="Salir", exact=True).click(); a.get_by_label("Correo").fill("p1@ejemplo.com"); a.get_by_label("Contraseña").fill("clave-nueva-456789"); a.get_by_role("button", name="Entrar", exact=True).click(); expect(a.get_by_role("navigation", name="Principal")).to_be_visible()
     a.set_viewport_size({"width": 360, "height": 740}); a.get_by_role("button", name="Modo claro").click(); tab(a, "Inicio"); a.wait_for_timeout(900); a.screenshot(path=f"{D}/24-angosto.png")
     print("ancho", a.evaluate("document.documentElement.scrollWidth")); print("errores", errores); print("RECORRIDO OK")
