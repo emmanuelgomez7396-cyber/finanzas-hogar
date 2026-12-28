@@ -40,6 +40,7 @@ async function atender(req, res, texto) {
       if (r === "signup") { const u = { ...cuerpo, id: crypto.randomUUID() }; usuarios.set(u.email, u); await db.exec(`reset role;insert into auth.users values('${u.id}')`); return fin(200, sesion(u)); }
       if (r === "token") { const u = cuerpo.refresh_token ? [...usuarios.values()].find((x) => x.id === cuerpo.refresh_token) : usuarios.get(cuerpo.email); return u && (cuerpo.refresh_token || u.password === cuerpo.password) ? fin(200, sesion(u)) : fin(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }); }
       const sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub;
+      if (r === "user" && req.method === "PUT") { const u = [...usuarios.values()].find((x) => x.id === sub); if (cuerpo.password) u.password = cuerpo.password; return fin(200, sesion(u).user); }
       if (r === "user") return fin(200, sesion([...usuarios.values()].find((x) => x.id === sub)).user);
       return fin(204);
     }

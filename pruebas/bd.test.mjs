@@ -238,3 +238,24 @@ test("el origen y la auditoría no se pueden escribir desde la app", async () =>
   for (const [c, v] of [["fuente", "bbva"], ["actualizado_por", B]])
     await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,${c}) values('x',1,'gasto','${v}')`), /permission denied/);
 });
+
+test("desconectar el correo: la clave deja de servir, solo la propia, y los nombres se conservan", async () => {
+  const { db, q, como } = await base();
+  const servicio = async (k) => { await db.exec("reset role;set role service_role"); return q(`select * from persona_de_clave('${k}')`); };
+  const kA = (await q(`select crear_clave_ingesta(array['ANA EJEMPLO']) k`))[0].k;
+  await como(B);
+  const kB = (await q(`select crear_clave_ingesta(array['LUIS EJEMPLO']) k`))[0].k;
+  await como(A);
+  await q(`select desconectar_correo()`);
+  assert.equal((await q(`select correo_conectado() c`))[0].c, null);
+  assert.equal((await servicio(kA)).length, 0);
+  assert.deepEqual((await servicio(kB))[0].nombres.sort(), ["ANA EJEMPLO", "LUIS EJEMPLO"]);
+  await como(A);
+  const otra = (await q(`select crear_clave_ingesta(array['ANA EJEMPLO']) k`))[0].k;
+  assert.ok((await q(`select correo_conectado() c`))[0].c);
+  assert.equal((await servicio(otra)).length, 1);
+  await como(C);
+  await assert.rejects(q(`select desconectar_correo()`), /No tienes un hogar/);
+  await db.exec("set role anon");
+  await assert.rejects(q(`select desconectar_correo()`), /permission denied/);
+});

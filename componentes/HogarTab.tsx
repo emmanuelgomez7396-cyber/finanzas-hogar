@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { celda, fechaCorta, hoy, leerMonto, montoATexto } from "@/lib/formato";
 import { enlaceDeInvitacion } from "@/lib/invitacion";
-import { pedir, supabase, traducir, URL_INGESTA } from "@/lib/supabase";
+import { cambiarClave, cerrarOtros, pedir, supabase, traducir, URL_INGESTA } from "@/lib/supabase";
 import type { Alerta, Cuenta, Hogar, Movimiento, Periodo } from "@/lib/tipos";
 import { Campo, Dinero, Formulario, Hoja, Monto } from "./ui";
 import { useDatos } from "./useDatos";
@@ -17,13 +17,15 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
   const [codigo, setCodigo] = useState("");
   const [cuenta, setCuenta] = useState<Partial<Cuenta>>();
   const [periodo, setPeriodo] = useState<Periodo>();
-  const [hoja, setHoja] = useState<"correo" | "pasos">();
+  const [hoja, setHoja] = useState<"correo" | "pasos" | "clave">();
   const [aviso, setAviso] = useState("");
+  const [hecho, setHecho] = useState("");
+  const confirmar = (t: string) => { setAviso(""); setHecho(t); scrollTo(0, 0); }; // El mensaje sale arriba.
   const { datos } = useDatos(String(version), async () => {
     const [c, a, m, u] = await Promise.all([supabase.rpc("correo_conectado"), supabase.from("ingesta_alertas").select("*").eq("resuelta", false).order("creado_en", { ascending: false }).limit(20), supabase.auth.mfa.listFactors(), supabase.from("movimientos").select("creado_en").eq("user_id", hogar.yo).eq("fuente", "bbva").order("creado_en", { ascending: false }).limit(1)]);
     return { correo: c.data as string | null, ultimo: u.data?.[0]?.creado_en as string | undefined, alertas: (a.data ?? []) as Alerta[], pasos: Boolean(m.data?.totp.length) };
   });
-  const intentar = async (f: () => Promise<void>) => { setAviso(""); try { await f(); } catch (e) { setAviso((e as Error).message); } };
+  const intentar = async (f: () => Promise<void>) => { setAviso(""); setHecho(""); try { await f(); } catch (e) { setAviso((e as Error).message); } };
   const listo = () => { setCuenta(undefined); setPeriodo(undefined); setHoja(undefined); recargar(); };
 
   async function exportar() {
@@ -45,6 +47,7 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
 
   return (
     <div className="space-y-3">
+      {hecho && <p role="status" className="vidrio p-4 font-medium">{hecho}</p>}
       {aviso && <p role="alert" className="text-over">{aviso}</p>}
       <section>
         <h2 className="text-lg font-semibold">Personas</h2>
@@ -65,6 +68,8 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
         <ul className="divide-y divide-line">
           <Fila titulo="Correos de BBVA" detalle={datos?.correo ? datos.ultimo ? `Último movimiento recibido el ${fechaCorta(hoy(new Date(datos.ultimo)))}` : `Clave creada el ${fechaCorta(hoy(new Date(datos.correo)))}. Aún no llega ningún movimiento.` : "Sin conectar. Los cobros no entran solos."} alTocar={() => setHoja("correo")} />
           <Fila titulo="Verificación en dos pasos" detalle={datos?.pasos ? "Activa" : "Sin activar"} alTocar={() => (datos?.pasos ? setAviso("La verificación en dos pasos ya está activa.") : setHoja("pasos"))} />
+          <Fila titulo="Contraseña" detalle="Cambiarla cierra tus otros dispositivos" alTocar={() => setHoja("clave")} />
+          <Fila titulo="Cerrar sesión en otros dispositivos" detalle="Si perdiste un teléfono o dejaste la app abierta" alTocar={() => { if (confirm("¿Cerrar tu sesión en los demás dispositivos? En este sigues dentro.")) intentar(async () => { await cerrarOtros(); confirmar("Listo. Los otros dispositivos ya no pueden renovar tu sesión y normalmente salen en menos de una hora."); }); }} />
           <Fila titulo="Exportar mis datos" detalle="Archivo para Excel con lo que tú puedes ver" alTocar={() => intentar(exportar)} />
         </ul>
         {datos?.alertas.map((a) => <div key={a.id} className="mt-2 rounded-xl bg-soft p-3.5"><p className="font-medium">No se pudo leer un correo: {a.asunto_resumen}</p><p className="text-sm text-muted">Búscalo en Gmail con la etiqueta FinanzasRevisar y registra el movimiento a mano.</p><button className="mt-1 min-h-11 font-semibold text-home" onClick={() => intentar(async () => { await pedir(supabase.from("ingesta_alertas").update({ resuelta: true }).eq("id", a.id)); recargar(); })}>Ya lo registré</button></div>)}
@@ -80,7 +85,8 @@ export function HogarTab({ hogar, version, recargar }: { hogar: Hogar; version: 
       </section>
       <button className="btn vidrio" onClick={() => supabase.auth.signOut({ scope: "local" })}>Salir</button>
 
-      {hoja === "correo" && <Correo alCerrar={listo} />}
+      {hoja === "correo" && <Correo conectado={Boolean(datos?.correo)} alCerrar={listo} />}
+      {hoja === "clave" && <Clave alCerrar={() => setHoja(undefined)} listo={() => { listo(); confirmar("Contraseña cambiada. Tus otros dispositivos tendrán que entrar de nuevo."); }} />}
       {hoja === "pasos" && <DosPasos alCerrar={() => setHoja(undefined)} listo={listo} />}
       {cuenta && <HojaCuenta c={cuenta} alCerrar={() => setCuenta(undefined)} listo={listo} />}
       {periodo && <HojaPeriodo p={periodo} alCerrar={() => setPeriodo(undefined)} listo={listo} />}
@@ -115,7 +121,25 @@ function HojaPeriodo({ p, alCerrar, listo }: Hj & { p: Periodo }) {
     </Hoja>
   );
 }
-function Correo({ alCerrar }: { alCerrar: () => void }) {
+function Clave({ alCerrar, listo }: Hj) {
+  const [actual, setActual] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [otra, setOtra] = useState("");
+  return (
+    <Hoja titulo="Cambiar contraseña" alCerrar={alCerrar}>
+      <Formulario boton="Cambiar contraseña" alGuardar={async () => {
+        if (nueva !== otra) throw new Error("Las dos contraseñas nuevas no coinciden.");
+        await cambiarClave(actual, nueva);
+        listo();
+      }}>
+        <Campo etiqueta="Contraseña actual"><input className="campo" type="password" autoComplete="current-password" required maxLength={72} value={actual} onChange={(e) => setActual(e.target.value)} /></Campo>
+        <Campo etiqueta="Contraseña nueva" ayuda="Mínimo 12 caracteres. Guárdala en tu iPhone: la app no tiene cómo recuperarla."><input className="campo" type="password" autoComplete="new-password" required minLength={12} maxLength={72} value={nueva} onChange={(e) => setNueva(e.target.value)} /></Campo>
+        <Campo etiqueta="Repite la contraseña nueva"><input className="campo" type="password" autoComplete="new-password" required minLength={12} maxLength={72} value={otra} onChange={(e) => setOtra(e.target.value)} /></Campo>
+      </Formulario>
+    </Hoja>
+  );
+}
+function Correo({ conectado, alCerrar }: { conectado: boolean; alCerrar: () => void }) {
   const [nombres, setNombres] = useState("");
   const [guion, setGuion] = useState("");
   const [aviso, setAviso] = useState("");
@@ -132,7 +156,12 @@ function Correo({ alCerrar }: { alCerrar: () => void }) {
   );
   return (
     <Hoja titulo="Correos de BBVA" alCerrar={alCerrar}>
-      <Formulario boton="Crear mi clave" alGuardar={async () => {
+      <Formulario boton={conectado ? "Crear otra clave" : "Crear mi clave"}
+        pie={conectado && <button type="button" className="min-h-11 w-full font-medium text-over" onClick={async () => {
+          if (!confirm("¿Desconectar los correos de BBVA? Los cobros dejan de entrar solos. Tus movimientos no se borran.")) return;
+          try { await pedir(supabase.rpc("desconectar_correo")); alert("Desconectado. Borra también el proyecto en script.google.com para que no siga intentando."); alCerrar(); } catch (e) { alert((e as Error).message); }
+        }}>Desconectar correos</button>}
+        alGuardar={async () => {
         const lista = nombres.split("\n").map((n) => n.trim()).filter(Boolean);
         const r = await fetch("/gmail-script.txt");
         if (!r.ok) throw new Error("No se pudo cargar el código. Intenta de nuevo.");
