@@ -15,6 +15,8 @@ test("montos: leer, escribir y mostrar", () => {
 test("CSV: neutraliza fórmulas y respeta números", () => {
   for (const c of ["=1+1", "+57", "-x", "@a", "\tx"]) assert.ok(celda(c).replace(/^"/, "").startsWith("'"));
   assert.equal(celda(-5), "-5");
+  assert.equal(celda("x,=1+1,y"), "x,'=1+1,y");
+  assert.equal(celda("Cafe-bar, sede 2"), "Cafe-bar, sede 2");
   assert.equal(celda('a;"b"'), '"a;""b"""');
 });
 test("hoy usa la hora de Colombia", () => assert.equal(hoy(new Date("2027-01-01T03:00:00Z")), "2026-12-31"));

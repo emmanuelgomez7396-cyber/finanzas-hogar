@@ -16,7 +16,7 @@ function obtenerEtiqueta_(nombre) {
 function remitenteAutenticado_(mensaje) {
   const de = (mensaje.getFrom().match(/<([^<>]+)>\s*$/) || [null, mensaje.getFrom()])[1].trim().toLowerCase();
   if (!['bbva@bbvanet.com.co', 'notificacionesbreb@bbva.com'].includes(de)) return false;
-  const auth = (mensaje.getHeader('Authentication-Results') || '').toLowerCase();
+  const auth = (mensaje.getHeader('Authentication-Results') || '').toLowerCase().replace(/"(?:[^"\\]|\\.)*"/g, '');
   const dmarc = auth.match(/;\s*dmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)/);
   return /^\s*mx\.google\.com;/.test(auth) && !!dmarc && dmarc[1] === de.split('@')[1];
 }

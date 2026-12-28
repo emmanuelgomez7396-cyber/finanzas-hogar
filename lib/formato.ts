@@ -41,7 +41,7 @@ export const nombreMes = (mes: string, conAno = false) => new Intl.DateTimeForma
 /** Una celda de CSV que Excel no puede confundir con una fórmula. */
 export function celda(v: unknown): string {
   let s = String(v ?? "");
-  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (typeof v !== "number") s = s.replace(/^(?=[\t\r])|(^|[,;\t\r\n])(\s*)(?=[=+\-@])/g, "$1$2'");
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
