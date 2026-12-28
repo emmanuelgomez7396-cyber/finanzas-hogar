@@ -186,15 +186,55 @@ test("gastos fijos propios: solo su dueño los ve, y el pago queda privado", asy
 });
 
 test("categorías recordadas: la última del comercio, sin mostrar las privadas del otro", async () => {
-  const { db, q, como } = await base();
+  const { db, q, como, h: hogar } = await base();
   await db.exec(`insert into categorias(nombre) values('Una prueba'),('Otra prueba')`);
   const [c1, c2] = (await q(`select id from categorias where nombre like '%prueba' order by nombre`)).map((x) => x.id);
-  const pon = (d, c, priv, h) => db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,categoria_id,actualizado_en) values('${d}',1,'gasto','2027-01-05',${priv},'${c}','2027-01-05 ${h}:00')`);
+  // La fecha de edición la pone la base de datos: solo la prueba puede fijarla, como administradora.
+  const pon = async (d, c, priv, h, u = A) => {
+    await db.exec(`reset role;insert into movimientos(user_id,hogar_id,descripcion,monto,tipo,fecha,es_privado,categoria_id,actualizado_en) values('${u}','${hogar}','${d}',1,'gasto','2027-01-05',${priv},'${c}','2027-01-05 ${h}:00')`);
+    await como(u);
+  };
   await pon("TIENDA", c1, false, 10); await pon("tienda ", c2, false, 11); await pon("Regalo", c1, true, 10);
   const ver = async () => Object.fromEntries((await q("select * from categorias_recordadas()")).map((x) => [x.comercio, x.categoria_id]));
   assert.deepEqual(await ver(), { tienda: c2, regalo: c1 });
   await como(B);
   assert.deepEqual(await ver(), { tienda: c2 });
-  await pon("Tienda", c1, true, 9);
+  await pon("Tienda", c1, true, 9, B);
   assert.deepEqual(await ver(), { tienda: c1 });
+});
+
+test("histórico: suma por mes calendario, sin traslados y sin mostrar lo privado del otro", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_reembolso,revisado) values
+    ('dic',70,'gasto','2026-12-31',true,false,true),('sueldo',1000,'ingreso','2027-01-31',false,false,true),('g',300,'gasto','2027-01-01',false,false,true),('p',50,'gasto','2027-01-31',true,false,false),
+    ('dev',30,'ingreso','2027-01-10',false,true,true),('a',200,'ahorro','2027-01-12',false,false,true),('t',999,'transferencia','2027-01-12',false,false,true),('feb',5,'gasto','2027-02-01',false,false,true)`);
+  const ver = async () => (await q(`select to_char(mes,'YYYY-MM') mes,privado,entro,gastos,ahorro,movimientos n,por_revisar r from resumen_por_mes() order by mes,privado`)).map((x) => [x.mes, x.privado, +x.entro, +x.gastos, +x.ahorro, x.n, x.r]);
+  const comun = [["2027-01", false, 1000, 270, 200, 5, 0], ["2027-02", false, 0, 5, 0, 1, 0]];
+  assert.deepEqual(await ver(), [["2026-12", true, 0, 70, 0, 1, 0], comun[0], ["2027-01", true, 0, 50, 0, 1, 1], comun[1]]);
+  await como(B);
+  assert.deepEqual(await ver(), comun);
+  await como(C);
+  assert.deepEqual(await ver(), []);
+  await db.exec("set role anon");
+  await assert.rejects(q("select * from resumen_por_mes()"), /permission denied/);
+});
+
+test("liquidación: solo la cambia quien la registró", async () => {
+  const { db, q, como } = await base();
+  await db.exec(`insert into movimientos(descripcion,monto,tipo,fecha,es_privado,es_liquidacion,contraparte_id) values('pago',50000,'transferencia','2027-01-06',false,true,'${B}')`);
+  await como(B);
+  assert.equal((await q(`update movimientos set monto=1 returning id`)).length, 0);
+  await como(A);
+  assert.equal((await q(`update movimientos set monto=60000 returning id`)).length, 1);
+});
+test("fechas y montos fuera de rango se rechazan", async () => {
+  const { q } = await base();
+  for (const [m, f] of [["'NaN'", "2027-01-05"], ["1", "infinity"], ["1", "10000-01-01"]])
+    await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,fecha) values('x',${m},'gasto','${f}')`), /razonable/);
+  await assert.rejects(q(`insert into periodos(inicio,saldo_inicial) values('2027-03-01','NaN')`), /razonable/);
+});
+test("el origen y la auditoría no se pueden escribir desde la app", async () => {
+  const { q } = await base();
+  for (const [c, v] of [["fuente", "bbva"], ["actualizado_por", B]])
+    await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,${c}) values('x',1,'gasto','${v}')`), /permission denied/);
 });

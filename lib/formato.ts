@@ -35,10 +35,13 @@ export function saludo(ahora = new Date()) {
 }
 export const fechaLarga = (f: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(utc(f)).replace(/^./, (c) => c.toUpperCase());
 
+/** "2027-01" → "Enero", o "Enero 2027" si se pide el año. */
+export const nombreMes = (mes: string, conAno = false) => new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", month: "long" }).format(utc(`${mes}-01`)).replace(/^./, (c) => c.toUpperCase()) + (conAno ? ` ${mes.slice(0, 4)}` : "");
+
 /** Una celda de CSV que Excel no puede confundir con una fórmula. */
 export function celda(v: unknown): string {
   let s = String(v ?? "");
-  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (typeof v !== "number") s = s.replace(/^(?=[\t\r])|(^|[,;\t\r\n])(\s*)(?=[=+\-@])/g, "$1$2'");
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
