@@ -74,15 +74,16 @@ export function Monto({ valor, alCambiar, grande, ...resto }: { valor: string; a
   );
 }
 
-/** Formulario que guarda una sola vez y muestra el error si algo falla. */
-export function Formulario({ boton, alGuardar, children, pie }: { boton: string; alGuardar: () => Promise<void>; children: ReactNode; pie?: ReactNode }) {
+/** Formulario que guarda una sola vez y muestra el error si algo falla. Entrega lo que hay escrito en los campos con nombre. */
+export function Formulario({ boton, alGuardar, children, pie }: { boton: string; alGuardar: (escrito: FormData) => Promise<void>; children: ReactNode; pie?: ReactNode }) {
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  async function enviar(e: FormEvent) {
+  async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (ocupado) return;
+    const escrito = new FormData(e.currentTarget);
     setOcupado(true); setError("");
-    try { await alGuardar(); } catch (x) { setError(x instanceof Error ? x.message : "No se pudo guardar. Intenta de nuevo."); }
+    try { await alGuardar(escrito); } catch (x) { setError(x instanceof Error ? x.message : "No se pudo guardar. Intenta de nuevo."); }
     setOcupado(false);
   }
   return (
