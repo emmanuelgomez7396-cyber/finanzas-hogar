@@ -6,8 +6,10 @@ const db = await crearBase(true);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const usuarios = new Map();
 const id = (x) => { if (!/^[a-z_]+$/.test(x)) throw new Error("nombre inválido"); return `"${x}"`; };
-const sesion = (u) => { const exp = 4102444800; const user = { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, factors: [], app_metadata: {}, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" };
-  return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal: "aal1", exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
+// Las cuentas "dospasos…" tienen verificación en dos pasos; el código bueno es 123456.
+const factores = (u) => (u.email.startsWith("dospasos") ? [{ id: "f".repeat(8), factor_type: "totp", status: "verified", created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" }] : []);
+const sesion = (u, aal = "aal1") => { const exp = 4102444800; const user = { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, factors: factores(u), app_metadata: {}, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" };
+  return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal, exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
 const OPS = { eq: "=", gte: ">=", lte: "<=", lt: "<", gt: ">" };
 // Código inicial de prueba y función real de registro.
 export const INICIAL = "0".repeat(32);
@@ -41,6 +43,8 @@ async function atender(req, res, texto) {
       if (r === "token") { const u = cuerpo.refresh_token ? [...usuarios.values()].find((x) => x.id === cuerpo.refresh_token) : usuarios.get(cuerpo.email); return u && (cuerpo.refresh_token || u.password === cuerpo.password) ? fin(200, sesion(u)) : fin(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" }); }
       const sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub;
       if (r === "user") return fin(200, sesion([...usuarios.values()].find((x) => x.id === sub)).user);
+      if (r.endsWith("/challenge")) return fin(200, { id: "reto", type: "totp", expires_at: 4102444800 });
+      if (r.endsWith("/verify")) return cuerpo.code === "123456" ? fin(200, sesion([...usuarios.values()].find((x) => x.id === sub), "aal2")) : fin(422, { code: "mfa_verification_failed", error_code: "mfa_verification_failed", msg: "Invalid TOTP code entered" });
       return fin(204);
     }
     let sub = ""; try { sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub; } catch {}
