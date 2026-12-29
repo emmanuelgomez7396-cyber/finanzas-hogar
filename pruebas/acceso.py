@@ -35,6 +35,12 @@ with sync_playwright() as p:
         g.reload(); expect(g.get_by_text("Queda del hogar")).to_be_visible() # La sesión ya verificada no vuelve a pedir el código.
     # Recargar a mitad de camino: casillas ya separadas. "Salir" vuelve a la entrada.
     g = abrir(); clave(g); expect(cod(g)).to_be_visible(); g.reload(); expect(g.locator("[data-partido=true]")).to_be_visible(); g.get_by_role("button", name="Salir").click(); expect(g.get_by_role("button", name="Entrar")).to_be_visible()
+    # El autocompletado del celular llena los campos sin avisarle a React: igual se envía lo que se ve.
+    llenar = lambda g, etiqueta, v: g.get_by_label(etiqueta).evaluate("(c, v) => { c.value = v; }", v)
+    g = abrir(); llenar(g, "Correo", "dospasos@ejemplo.com"); llenar(g, "Contraseña", "clave-de-prueba-123"); g.get_by_role("button", name="Entrar").click(); expect(cod(g)).to_be_visible()
+    g = abrir(); pedidos = []; g.route("**/auth/v1/recover*", lambda r: (pedidos.append(r.request.post_data_json), r.fulfill(json={}, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization"})) if r.request.method == "POST" else r.continue_())
+    llenar(g, "Correo", "dospasos@ejemplo.com"); g.get_by_role("button", name="Olvidé mi contraseña").click(); expect(g.get_by_label("Correo")).to_have_value("dospasos@ejemplo.com")
+    llenar(g, "Correo", "otra@ejemplo.com"); g.get_by_role("button", name="Enviar enlace").click(); expect(g.get_by_text("Revisa tu correo")).to_be_visible(); assert pedidos[0]["email"] == "otra@ejemplo.com", pedidos
     # Con "reducir movimiento" todo funciona sin animación.
     g = abrir(quieto=True); clave(g); expect(g.locator("[data-partido=true]")).to_be_visible(); cod(g).fill("123 456"); expect(g.get_by_text("Queda del hogar")).to_be_visible()
     print("errores", errores); assert not errores; print("ACCESO OK")
