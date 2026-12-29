@@ -24,3 +24,7 @@ test("solo se registran dos personas, y solo con su código", async () => {
   assert.deepEqual(await pedir("b@x.co", inv), { tipo: "hogar" });
   assert.match((await pedir("c@x.co", inv)).error, /dos cuentas/);
 });
+test("un envío enorme se rechaza sin leerlo", async () => {
+  const r = await fetch(`${API}/functions/v1/finanzas-registro`, { method: "POST", body: JSON.stringify({ correo: "x".repeat(5000) }) });
+  assert.equal(r.status, 413);
+});
