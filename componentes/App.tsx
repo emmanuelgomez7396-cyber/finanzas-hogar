@@ -22,11 +22,13 @@ export function App() {
   const [sesion, setSesion] = useState<Session | null>();
   const [segundo, setSegundo] = useState<boolean>();
   const [claveNueva, setClaveNueva] = useState(recuperando);
+  const [desdeEntrada, setDesdeEntrada] = useState(false); // Acaba de escribir su contraseña.
+  const [verificando, setVerificando] = useState(false);
   const usuario = sesion?.user.id;
   const token = sesion?.access_token;
   useEffect(() => {
     limpiarEnlaceVencido();
-    const { data } = supabase.auth.onAuthStateChange((_, s) => { setSesion(s); if (!s) { setSegundo(undefined); setClaveNueva(false); terminarRecuperacion(); } });
+    const { data } = supabase.auth.onAuthStateChange((_, s) => { setSesion(s); if (!s) { setDesdeEntrada(true); setVerificando(false); setSegundo(undefined); setClaveNueva(false); terminarRecuperacion(); } });
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -39,11 +41,15 @@ export function App() {
 
   if (!configurado) return <Centro>La app está publicada. Falta conectar la base de datos.</Centro>;
   if (sesion === undefined) return <Centro>Cargando…</Centro>;
-  if (!usuario) return <Entrar />;
+  // La entrada se queda a la vista mientras se sabe si falta el segundo paso.
+  if (!usuario || (segundo === undefined && desdeEntrada)) return <Entrar />;
   if (segundo === undefined) return <Centro>Cargando…</Centro>;
-  if (segundo) return <SegundoPaso alPasar={() => setSegundo(false)} />;
-  if (claveNueva) return <NuevaClave correo={sesion?.user.email ?? ""} alCambiar={() => setClaveNueva(false)} />;
-  return <Casa key={usuario} yo={usuario} />;
+  return (
+    <>
+      {!segundo && <div inert={verificando}>{claveNueva ? <NuevaClave correo={sesion?.user.email ?? ""} alCambiar={() => setClaveNueva(false)} /> : <Casa key={usuario} yo={usuario} />}</div>}
+      {(segundo || verificando) && <SegundoPaso correo={sesion?.user.email ?? ""} sigue={desdeEntrada} alVerificar={setVerificando} alPasar={() => { setSegundo(false); setVerificando(false); }} />}
+    </>
+  );
 }
 
 async function cargarHogar(yo: string): Promise<Hogar | null> {
