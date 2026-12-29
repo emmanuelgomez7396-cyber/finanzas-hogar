@@ -22,12 +22,15 @@ function obtenerLlaveAdmin(): string {
 
 const esCorreo = (c: unknown): c is Correo =>
   typeof c === "object" && c !== null &&
-  ["id", "from", "subject", "body"].every((k) => typeof (c as Record<string, unknown>)[k] === "string");
+  ["id", "from", "subject", "body"].every((k) => typeof (c as Record<string, unknown>)[k] === "string") &&
+  /^[\w-]{1,200}$/.test((c as Correo).id);
+
+const MAXIMO = 2_000_000;
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Método no permitido", { status: 405 });
   const rawLen = Number(req.headers.get("content-length") ?? "0");
-  if (rawLen > 2_000_000) return new Response("Payload demasiado grande", { status: 413 });
+  if (rawLen > MAXIMO) return new Response("Payload demasiado grande", { status: 413 });
 
   // La clave la crea cada persona en la app; en la base de datos solo está su huella.
   const clave = req.headers.get("x-ingesta-token") ?? "";
@@ -41,7 +44,11 @@ Deno.serve(async (req) => {
   const persona = (hallada.data as Persona[])[0];
   if (!persona) return new Response("No autorizado", { status: 401 });
 
-  const datos = await req.json().catch(() => null);
+  // El tamaño declarado puede faltar o mentir: se mide lo que llegó.
+  const texto = await req.text();
+  if (texto.length > MAXIMO) return new Response("Payload demasiado grande", { status: 413 });
+  let datos;
+  try { datos = JSON.parse(texto); } catch { datos = null; }
   const correos = datos?.correos;
   if (!Array.isArray(correos) || correos.length > 100 || !correos.every(esCorreo)) {
     return new Response("Formato inválido", { status: 400 });

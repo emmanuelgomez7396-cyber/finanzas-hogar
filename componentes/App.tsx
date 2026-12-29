@@ -5,6 +5,7 @@ import { CalendarDays, ChartNoAxesColumn, Eye, EyeOff, House, List, Moon, Plus, 
 import { fechaLarga, hoy, saludo } from "@/lib/formato";
 import { limpiarEnlaceVencido, recuperando, terminarRecuperacion } from "@/lib/recuperacion";
 import { configurado, pedir, supabase } from "@/lib/supabase";
+import { sesionVencida } from "@/lib/sesion";
 import { actualizar } from "@/lib/version";
 import type { Hogar, Modo, Quien } from "@/lib/tipos";
 import { Bienvenida, Entrar, NuevaClave, SegundoPaso } from "./Acceso";
@@ -29,7 +30,11 @@ export function App() {
   const token = sesion?.access_token;
   useEffect(() => {
     limpiarEnlaceVencido();
-    const { data } = supabase.auth.onAuthStateChange((evento, s) => { setSesion(s); if (!s) { setDesdeEntrada(true); setVerificando(false); setSegundo(undefined); setClaveNueva(false); terminarRecuperacion(); } if (evento === "SIGNED_OUT") setTimeout(actualizar); });
+    const { data } = supabase.auth.onAuthStateChange((evento, actual) => {
+      const vencida = actual !== null && sesionVencida(actual.access_token);
+      if (vencida) setTimeout(() => supabase.auth.signOut({ scope: "local" })); // También la cierra en Supabase.
+      const s = vencida ? null : actual;
+      setSesion(s); if (!s) { setDesdeEntrada(true); setVerificando(false); setSegundo(undefined); setClaveNueva(false); terminarRecuperacion(); } if (evento === "SIGNED_OUT") setTimeout(actualizar); });
     // Al volver a la app o al salir de la sesión se busca una versión nueva.
     const alVolver = () => { if (document.visibilityState === "visible") actualizar(); };
     document.addEventListener("visibilitychange", alVolver);

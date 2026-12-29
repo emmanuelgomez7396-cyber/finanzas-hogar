@@ -19,7 +19,12 @@ function llaveAdmin(): string {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return new Response("Método no permitido", { status: 405, headers: CORS });
-  const d = await req.json().catch(() => null);
+  // Correo, contraseña y código caben de sobra en 2.000 letras.
+  if (Number(req.headers.get("content-length") ?? 0) > 2_000) return new Response("Demasiado grande", { status: 413, headers: CORS });
+  const texto = await req.text();
+  if (texto.length > 2_000) return new Response("Demasiado grande", { status: 413, headers: CORS });
+  let d;
+  try { d = JSON.parse(texto); } catch { d = null; }
   const correo = typeof d?.correo === "string" ? d.correo.trim().toLowerCase() : "";
   const clave = typeof d?.clave === "string" ? d.clave : "";
   const codigo = typeof d?.codigo === "string" ? d.codigo.trim().toLowerCase() : "";

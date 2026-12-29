@@ -9,7 +9,7 @@ const id = (x) => { if (!/^[a-z_]+$/.test(x)) throw new Error("nombre inválido"
 // Las cuentas "dospasos…" tienen verificación en dos pasos; el código bueno es 123456.
 const factores = (u) => (u.email.startsWith("dospasos") ? [{ id: "f".repeat(8), factor_type: "totp", status: "verified", created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" }] : []);
 const sesion = (u, aal = "aal1") => { const exp = 4102444800; const user = { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, factors: factores(u), app_metadata: {}, user_metadata: {}, created_at: "2027-01-01T00:00:00Z" };
-  return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal, exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
+  return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: u.id, role: "authenticated", aal, amr: [{ method: "password", timestamp: Date.UTC(2027, 0, 12, 14) / 1000 }], exp, session_id: u.id })}.${b64("firma")}`, token_type: "bearer", expires_in: 1e8, expires_at: exp, refresh_token: u.id, user }; };
 const OPS = { eq: "=", gte: ">=", lte: "<=", lt: "<", gt: ">" };
 // Código inicial de prueba y función real de registro.
 export const INICIAL = "0".repeat(32);

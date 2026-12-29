@@ -238,3 +238,18 @@ test("el origen y la auditoría no se pueden escribir desde la app", async () =>
   for (const [c, v] of [["fuente", "bbva"], ["actualizado_por", B]])
     await assert.rejects(q(`insert into movimientos(descripcion,monto,tipo,${c}) values('x',1,'gasto','${v}')`), /permission denied/);
 });
+test("textos larguísimos y montos imposibles se rechazan aunque no pasen por la app", async () => {
+  const { q, h } = await base();
+  const largo = "x".repeat(5000);
+  for (const sql of [
+    `insert into categorias(nombre) values('${largo}')`,
+    `insert into categorias(nombre) values('  ')`,
+    `insert into cuentas(nombre,clase) values('${largo}','debito')`,
+    `insert into metas(nombre,objetivo) values('Viaje','NaN')`,
+    `insert into deudas(nombre,monto_inicial) values('Carro','NaN')`,
+    `insert into gastos_fijos(nombre,monto) values('Arriendo','NaN')`,
+    `insert into movimientos(descripcion,monto,tipo,notas) values('x',1,'gasto','${largo}')`,
+    `update miembros set nombre='${largo}' where hogar_id='${h}'`,
+    `select crear_clave_ingesta(array_fill('NOMBRE'::text, array[50]))`,
+  ]) await assert.rejects(q(sql), /razonable/, sql.slice(0, 60));
+});
